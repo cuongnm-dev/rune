@@ -25,6 +25,8 @@ fn unicode_text_format() -> FORMATETC {
 /// with `S_FALSE`, a success code.
 pub(super) fn has_text(data: &IDataObject) -> bool {
     let format = unicode_text_format();
+    // Require exact `S_OK`: shell data objects (`SHCreateDataObject` / `CIDLDataObj`) return
+    // `S_FALSE` (which still satisfies `HRESULT::is_ok()`) when a format is absent.
     // SAFETY: read-only COM format probe on the UI thread's live `IDataObject`.
     unsafe { data.QueryGetData(&format) == S_OK }
 }

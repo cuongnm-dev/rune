@@ -83,7 +83,7 @@ fn default_drops_raw_html_and_opt_in_draws_inline_html_with_styles() {
     assert_eq!(items[2], vec![Block::Para(Inline { text: "active <z>".into(), ..Inline::default() })]);
 
     let q_bs = blocks("> quote <x>", true);
-    assert_eq!(q_bs, vec![Block::Quote(vec![Block::Para(Inline { text: "quote <x>".into(), ..Inline::default() })])]);
+    assert_eq!(q_bs, vec![Block::Quote(None, vec![Block::Para(Inline { text: "quote <x>".into(), ..Inline::default() })])]);
 
     let t_bs = blocks("| <col> | val |\n|---|---|\n| a | <parcel_id> |", true);
     let [Block::Table(t)] = t_bs.as_slice() else { panic!("{t_bs:?}") };
@@ -124,9 +124,9 @@ fn default_drops_raw_html_and_opt_in_draws_inline_html_with_styles() {
     assert_eq!(ml_h.text, "hello <span\nclass=\"a\">x</span> end");
 
     let q_ml_soft = parse_doc_with("> hello <span\n> class=\"a\">x</span>", soft).0;
-    assert_eq!(q_ml_soft, vec![Block::Quote(vec![Block::Para(Inline { text: "hello <span class=\"a\">x</span>".into(), ..Inline::default() })])]);
+    assert_eq!(q_ml_soft, vec![Block::Quote(None, vec![Block::Para(Inline { text: "hello <span class=\"a\">x</span>".into(), ..Inline::default() })])]);
     let q_ml_hard = parse_doc_with("> hello <span\n> class=\"a\">x</span>", hard).0;
-    assert_eq!(q_ml_hard, vec![Block::Quote(vec![Block::Para(Inline { text: "hello <span\nclass=\"a\">x</span>".into(), ..Inline::default() })])]);
+    assert_eq!(q_ml_hard, vec![Block::Quote(None, vec![Block::Para(Inline { text: "hello <span\nclass=\"a\">x</span>".into(), ..Inline::default() })])]);
 
     let l_ml_soft = parse_doc_with("- a <span\n  class=\"a\">x</span>", soft).0;
     assert_eq!(l_ml_soft, vec![Block::List { start: None, items: vec![vec![Block::Para(Inline { text: "a <span class=\"a\">x</span>".into(), ..Inline::default() })]] }]);
@@ -187,7 +187,7 @@ fn html_blocks_draw_as_multiline_paragraphs_and_preserve_code_and_autolinks() {
     // HTML block inside a block quote and QuoteFrame::text.
     assert_eq!(
         blocks("> <div>\n> hello\n> </div>", true),
-        vec![Block::Quote(vec![Block::Para(Inline { text: "<div>\nhello\n</div>".into(), ..Inline::default() })])],
+        vec![Block::Quote(None, vec![Block::Para(Inline { text: "<div>\nhello\n</div>".into(), ..Inline::default() })])],
     );
     let captured: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
     let mut rt = Runtime::new(

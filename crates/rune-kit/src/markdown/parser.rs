@@ -151,7 +151,8 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
     #[cfg(test)]
     PARSED_BYTES.with(|n| n.set(n.get() + src.len()));
     let mut b = Builder::new(dialect.autolink);
-    let opts = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
+    // `ENABLE_GFM` reads GitHub's alerts (`> [!NOTE]` and the rest) as quotes of their kind.
+    let opts = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_GFM;
     #[cfg(feature = "math")]
     let (parse_src, mut math) = math::Math::prepare(src, opts, dialect.math_allow_suffix);
     #[cfg(feature = "math")]
@@ -276,11 +277,11 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
                     };
                     b.code = Some((String::new(), fence, SpanMap::default()));
                 }
-                Tag::BlockQuote(_) => {
+                Tag::BlockQuote(kind) => {
                     b.flush_inline();
                     if b.depth() + 2 <= MAX_ELEMENT_DEPTH && b.layout_fits(2) {
                         b.quote_slots.push(QuoteSlot::Nested);
-                        b.stack.push((Container::Quote, Vec::new(), Vec::new()));
+                        b.stack.push((Container::Quote(kind.map(Alert::from)), Vec::new(), Vec::new()));
                     } else {
                         b.quote_slots.push(QuoteSlot::Merged { stack_len: b.stack.len(), list_slots_len: b.list_slots.len() });
                     }

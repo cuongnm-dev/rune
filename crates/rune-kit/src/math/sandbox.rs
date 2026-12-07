@@ -17,7 +17,7 @@ use wasmi::{Config, Engine, Instance, Linker, Module, Store, StoreLimits, StoreL
 
 use super::raster::{self, Rasterized};
 use super::wire::{self, MAX_WIRE_BYTES};
-use super::{MathKey, finish_job};
+use super::{MathFail, MathKey, finish_job};
 
 /// Maximum TeX input bytes accepted by the host before invoking the guest.
 pub(super) const MAX_INPUT_BYTES: usize = 16 * 1024;
@@ -86,78 +86,80 @@ impl Sandbox {
     }
 
     /// Runs `tex` inside the `wasmi` sandbox and returns the raw (still untrusted) `RM01` wire bytes.
-    pub(super) fn eval_wire(&mut self, tex: &str) -> Option<Vec<u8>> {
+    pub(super) fn eval_wire(&mut self, tex: &str) -> Result<Vec<u8>, MathFail> {
         if tex.is_empty() || tex.len() > MAX_INPUT_BYTES {
-            return None;
+            return Err(MathFail::Limit);
         }
         if self.slot.is_none() {
             self.slot = self.fresh_instance();
         }
-        let (store, inst) = self.slot.as_mut()?;
+        let (store, inst) = self.slot.as_mut().ok_or(MathFail::Unavailable)?;
         if store.set_fuel(FUEL_BUDGET).is_err() {
             self.slot = None;
-            return None;
+            return Err(MathFail::Limit);
         }
-        let alloc = inst.get_typed_func::<u32, u32>(&*store, "alloc_input").ok()?;
-        let render = inst.get_typed_func::<u32, u32>(&*store, "render_tex").ok()?;
-        let out_ptr_fn = inst.get_typed_func::<(), u32>(&*store, "out_ptr").ok()?;
-        let mem = inst.get_memory(&*store, "memory")?;
+        let missing = |_| MathFail::Unavailable;
+        let alloc = inst.get_typed_func::<u32, u32>(&*store, "alloc_input").map_err(missing)?;
+        let render = inst.get_typed_func::<u32, u32>(&*store, "render_tex").map_err(missing)?;
+        let out_ptr_fn = inst.get_typed_func::<(), u32>(&*store, "out_ptr").map_err(missing)?;
+        let mem = inst.get_memory(&*store, "memory").ok_or(MathFail::Unavailable)?;
 
         let ptr = match alloc.call(&mut *store, tex.len() as u32) {
-            Ok(0) => return None,
+            Ok(0) => return Err(MathFail::Limit),
             Ok(p) => p,
             Err(_) => {
                 self.slot = None;
-                return None;
+                return Err(MathFail::Limit);
             }
         };
         if mem.write(&mut *store, ptr as usize, tex.as_bytes()).is_err() {
             self.slot = None;
-            return None;
+            return Err(MathFail::Limit);
         }
         let out_len = match render.call(&mut *store, tex.len() as u32) {
+            // The guest's refusal: TeX it can't read.
             Ok(0) => {
                 if mem.data_size(&*store) > RECYCLE_MEMORY_BYTES {
                     self.slot = None;
                 }
-                return None;
+                return Err(MathFail::Parse);
             }
             Ok(n) if (n as usize) <= MAX_WIRE_BYTES => n as usize,
             Ok(_) | Err(_) => {
                 self.slot = None;
-                return None;
+                return Err(MathFail::Limit);
             }
         };
         let Ok(op) = out_ptr_fn.call(&mut *store, ()) else {
             self.slot = None;
-            return None;
+            return Err(MathFail::Limit);
         };
         let mut out = vec![0u8; out_len];
         if mem.read(&*store, op as usize, &mut out).is_err() {
             self.slot = None;
-            return None;
+            return Err(MathFail::Limit);
         }
         if mem.data_size(&*store) > RECYCLE_MEMORY_BYTES {
             self.slot = None;
         }
-        Some(out)
+        Ok(out)
     }
 
-    pub(super) fn render_one(&mut self, tex: &str, em_pt: f32, ink: Color, scale: f32) -> Option<Rasterized> {
+    pub(super) fn render_one(&mut self, tex: &str, em_pt: f32, ink: Color, scale: f32) -> Result<Rasterized, MathFail> {
         let started = rune::time::now();
         let bytes = self.eval_wire(tex)?;
         if started.elapsed() > WALL_DEADLINE {
-            return None;
+            return Err(MathFail::Limit);
         }
-        let dl = wire::decode(&bytes)?;
+        let dl = wire::decode(&bytes).ok_or(MathFail::Limit)?;
         if started.elapsed() > WALL_DEADLINE {
-            return None;
+            return Err(MathFail::Limit);
         }
-        let rast = raster::rasterize(&dl, em_pt, ink, scale)?;
+        let rast = raster::rasterize(&dl, em_pt, ink, scale).ok_or(MathFail::Limit)?;
         if started.elapsed() > WALL_DEADLINE {
-            return None;
+            return Err(MathFail::Limit);
         }
-        Some(rast)
+        Ok(rast)
     }
 }
 
@@ -174,6 +176,7 @@ fn worker_tx() -> Option<&'static mpsc::SyncSender<Job>> {
                     while let Ok(job) = rx.recv() {
                         let res = sandbox
                             .as_mut()
+                            .ok_or(MathFail::Unavailable)
                             .and_then(|sb| sb.render_one(&job.key.src, job.em_pt, job.ink, job.scale));
                         finish_job(job.key, res);
                     }

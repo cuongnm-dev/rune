@@ -172,7 +172,7 @@ fn detect_eof_deep_tail(src: &str, blocks: &[Block], maps: &[BlockMap]) -> Optio
                 b = items.last()?.last()?;
                 m = imaps.last()?.last()?;
             }
-            (Block::Quote(inner), BlockMap::Quote(imaps)) => {
+            (Block::Quote(_, inner), BlockMap::Quote(imaps)) => {
                 b = inner.last()?;
                 m = imaps.last()?;
             }
@@ -203,7 +203,7 @@ fn replace_eof_deep_tail(blocks: &mut [Block], maps: &mut [BlockMap], nb: Block,
                 b = ib;
                 m = im;
             }
-            (Block::Quote(inner), BlockMap::Quote(imaps)) => {
+            (Block::Quote(_, inner), BlockMap::Quote(imaps)) => {
                 let (Some(ib), Some(im)) = (inner.last_mut(), imaps.last_mut()) else { return false };
                 b = ib;
                 m = im;
@@ -223,7 +223,7 @@ fn replace_eof_deep_tail(blocks: &mut [Block], maps: &mut [BlockMap], nb: Block,
 /// top-level `Rc<PreBlock>`s (`0..last`) and settled sibling `PreItem`s (`0..k-1`) untouched.
 fn replace_eof_deep_tail_last_meta(base_meta: &Meta, blocks: &[Block], maps: &[BlockMap]) -> Option<Rc<super::memo::PreBlock>> {
     enum Spine<'a> {
-        Quote(&'a super::memo::PreBlock),
+        Quote(Option<super::Alert>, &'a super::memo::PreBlock),
         List(Option<u64>, &'a super::memo::PreBlock, &'a super::memo::PreItem),
     }
     if blocks.is_empty() || base_meta.len() != blocks.len() || maps.len() != blocks.len() {
@@ -249,11 +249,11 @@ fn replace_eof_deep_tail_last_meta(base_meta: &Meta, blocks: &[Block], maps: &[B
                 m = item_maps.last()?;
                 pb = item_pb.inner.last()?.as_ref();
             }
-            (Block::Quote(inner), BlockMap::Quote(imaps)) => {
+            (Block::Quote(alert, inner), BlockMap::Quote(imaps)) => {
                 if pb.inner.len() != inner.len() {
                     return None;
                 }
-                spine.push(Spine::Quote(pb));
+                spine.push(Spine::Quote(*alert, pb));
                 b = inner.last()?;
                 m = imaps.last()?;
                 pb = pb.inner.last()?.as_ref();
@@ -264,10 +264,10 @@ fn replace_eof_deep_tail_last_meta(base_meta: &Meta, blocks: &[Block], maps: &[B
     };
     while let Some(step) = spine.pop() {
         cur = match step {
-            Spine::Quote(old_q) => {
+            Spine::Quote(alert, old_q) => {
                 let mut children: Vec<_> = old_q.inner[..old_q.inner.len() - 1].to_vec();
                 children.push(cur);
-                super::memo::rebuild_quote_meta(children.into_boxed_slice())
+                super::memo::rebuild_quote_meta(alert, children.into_boxed_slice())
             }
             Spine::List(start, old_l, old_it) => {
                 let mut item_children: Vec<_> = old_it.inner[..old_it.inner.len() - 1].to_vec();
@@ -316,7 +316,7 @@ fn can_extend_eof_deep_tail(base: &Parsed, base_len: usize, src: &str) -> Option
                 b = items.last()?.last()?;
                 m = imaps.last()?.last()?;
             }
-            (Block::Quote(inner), BlockMap::Quote(imaps)) => {
+            (Block::Quote(_, inner), BlockMap::Quote(imaps)) => {
                 b = inner.last()?;
                 m = imaps.last()?;
             }

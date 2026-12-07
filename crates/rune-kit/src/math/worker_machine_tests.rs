@@ -218,7 +218,7 @@ impl Sim {
                         }
                     }
                     Effect::Timer { attempt, due } => self.timers.push((attempt, due)),
-                    Effect::Finish { job, bytes } => self.out.push(Out::Finish(job, bytes.is_some())),
+                    Effect::Finish { job, bytes } => self.out.push(Out::Finish(job, bytes.is_ok())),
                 }
             }
         }

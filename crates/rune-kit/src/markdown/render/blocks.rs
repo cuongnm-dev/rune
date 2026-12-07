@@ -221,13 +221,13 @@ impl Renderer<'_> {
         top_level: bool,
     ) -> El {
         match b {
-            Block::Quote(inner) => {
+            Block::Quote(alert, inner) => {
                 let inner_maps = match map { BlockMap::Quote(m) => m.as_slice(), _ => &[][..] };
-                let q = self.s.quote;
+                let (_, width, ink) = self.quote_look(*alert);
                 let saved = self.flow.get();
                 let first_task = self.next_task.get();
                 let quote_dir = pb.map_or_else(|| dirs.of(b), |p| p.dir);
-                self.flow.set(Flow { ink: q.text.or(saved.ink), inset: saved.inset + q.width + q.pad, quoted: true, ..saved });
+                self.flow.set(Flow { ink: ink.or(saved.ink), inset: saved.inset + width + self.s.quote.pad, quoted: true, ..saved });
                 self.run_frames(
                     vec![
                         RenderFrame::quote(b, quote_dir, inner, inner_maps, saved, first_task),
@@ -254,6 +254,15 @@ impl Renderer<'_> {
                 )
             }
             _ => self.leaf_block(b, pb, map, top_level),
+        }
+    }
+
+    /// A quote's rule colour and width and its text's ink, or an alert's: its kind's colour, the
+    /// alert rule's width, and the surrounding ink (GitHub's alert body is not muted).
+    fn quote_look(&self, alert: Option<Alert>) -> (Color, f32, Option<Color>) {
+        match alert {
+            Some(a) => (self.s.alert.colors[a as usize], self.s.alert.width, None),
+            None => (self.s.quote_rule, self.s.quote.width, self.s.quote.text),
         }
     }
 
@@ -357,13 +366,13 @@ impl Renderer<'_> {
                         }
                         let am = *allow_memo;
                         match b {
-                            Block::Quote(inner) => {
+                            Block::Quote(alert, inner) => {
                                 *pending = Some((key, top, prose, cap_prose, own));
                                 let inner_maps = match map { BlockMap::Quote(m) => m.as_slice(), _ => &[][..] };
-                                let q = self.s.quote;
+                                let (_, width, ink) = self.quote_look(*alert);
                                 let saved = self.flow.get();
                                 let first_task = self.next_task.get();
-                                self.flow.set(Flow { ink: q.text.or(saved.ink), inset: saved.inset + q.width + q.pad, quoted: true, ..saved });
+                                self.flow.set(Flow { ink: ink.or(saved.ink), inset: saved.inset + width + self.s.quote.pad, quoted: true, ..saved });
                                 stack.push(RenderFrame::quote(b, own, inner, inner_maps, saved, first_task));
                                 stack.push(RenderFrame::blocks(inner, pb.map(|p| &*p.inner), inner_maps, false, false, child_open_tail, am, col().w_full()));
                                 descended = true;
@@ -415,11 +424,24 @@ impl Renderer<'_> {
                     let Some(RenderFrame::Quote { quote_block, quote_dir, inner, inner_maps, saved_flow, first_task }) = stack.pop() else { unreachable!() };
                     let drawn = ret.take().unwrap();
                     self.flow.set(saved_flow);
-                    let q = self.s.quote;
+                    let pad = self.s.quote.pad;
+                    let alert = match quote_block { Block::Quote(alert, _) => *alert, _ => None };
+                    let (rule, width, _) = self.quote_look(alert);
+                    let (body, role) = match alert {
+                        // GitHub's `.markdown-alert-title`: the kind's name in its colour over the body.
+                        Some(a) => {
+                            let title = text(rune::labels::label(rune::Label::Alert(a.name())))
+                                .font(TextStyle { weight: 600.0, ..self.s.body })
+                                .color(rule)
+                                .mb(4.0);
+                            (col().shrink().pl(pad).child(self.with_reveal(title)).child(drawn.w_full()), "note")
+                        }
+                        None => (drawn.shrink().pl(pad), "blockquote"),
+                    };
                     let quote = bidi::directed(
-                        row().role("blockquote").w_full()
-                            .child(el().w(q.width).h_full().radius((q.width / 2.0).min(1.0)).fill(self.s.quote_rule))
-                            .child(drawn.shrink().pl(q.pad)),
+                        row().role(role).w_full()
+                            .child(el().w(width).h_full().radius((width / 2.0).min(1.0)).fill(rule))
+                            .child(body),
                         quote_dir,
                     );
                     ret = Some(match &self.quote_frame {
@@ -647,24 +669,36 @@ impl Renderer<'_> {
                 let n = self.next_source.get();
                 self.next_source.set(n + 1);
                 let source = self.sources.get(n).filter(|src| src.len == code.len());
+                // A complete display-math fence that failed says why under its source.
+                #[cfg_attr(not(feature = "math"), expect(unused_mut, reason = "set only with math"))]
+                let mut failed: Option<BlockError> = None;
                 #[cfg(feature = "math")]
                 if !source.is_some_and(|s| s.open)
                     && crate::math::is_math_fence(source.and_then(|s| s.lang.as_deref()))
                 {
                     let ink = self.flow.get().ink.unwrap_or(self.s.text);
-                    if let crate::math::MathStatus::Ready(rendered) =
-                        crate::math::poll_or_enqueue(code, self.s.body.size, ink, self.s.math_scale)
-                    {
-                        let avail = eff_w.map(|w| (w - self.flow.get().inset).max(0.0));
-                        let digest = self.settled_math_card_digest(code, ink, avail, rendered.id);
-                        return rune::memo::cached(digest, || {
-                            memo::note_block_build();
-                            crate::math::view(code, &rendered, self.s.wide_fade, avail, self.scroll_wide)
-                        });
+                    match crate::math::poll_or_enqueue(code, self.s.body.size, ink, self.s.math_scale) {
+                        crate::math::MathStatus::Ready(rendered) => {
+                            let avail = eff_w.map(|w| (w - self.flow.get().inset).max(0.0));
+                            let digest = self.settled_math_card_digest(code, ink, avail, rendered.id);
+                            return rune::memo::cached(digest, || {
+                                memo::note_block_build();
+                                crate::math::view(code, &rendered, self.s.wide_fade, avail, self.scroll_wide)
+                            });
+                        }
+                        // Unbalanced braces or environments are why it doesn't read, whatever
+                        // the sandbox said, and they say where.
+                        crate::math::MathStatus::Failed(fail) => {
+                            failed = Some(match crate::math::unbalanced_line(code) {
+                                Some(line) => BlockError::new("math_parse", Some(line), None),
+                                None => BlockError::new(fail.code(), None, None),
+                            });
+                        }
+                        crate::math::MathStatus::Pending => {}
                     }
                 }
                 let wrapped = self.wraps_code(n, code);
-                match self.code_frame.as_ref().and_then(|w| w.frame.as_ref()) {
+                let card = match self.code_frame.as_ref().and_then(|w| w.frame.as_ref()) {
                     Some(f) => {
                         let card = match self.settled_code_card_digest(code, source, code_map, wrapped) {
                             Some(digest) => rune::memo::cached(digest, || {
@@ -694,6 +728,10 @@ impl Renderer<'_> {
                         None => self.code(code, source, code_map, wrapped),
                     },
                     None => self.code(code, source, code_map, wrapped),
+                };
+                match failed {
+                    Some(e) => self.with_block_error(card, e),
+                    None => card,
                 }
             }
             Block::Diff(src) => {
@@ -729,7 +767,7 @@ impl Renderer<'_> {
             Block::Image { src, alt, title } => self.image(src, alt, title),
             Block::Rule if s.rule.a <= 0.0 => el().w_full().h(0.0),
             Block::Rule => el().w_full().h(0.5).fill(s.rule),
-            Block::List { .. } | Block::Quote(_) => unreachable!(),
+            Block::List { .. } | Block::Quote(..) => unreachable!(),
         }
     }
 }
@@ -743,7 +781,7 @@ fn list_container(start: Option<u64>) -> El {
 }
 
 fn is_prose_block(b: &Block) -> bool {
-    matches!(b, Block::Para(_) | Block::Heading(..) | Block::List { .. } | Block::Quote(_))
+    matches!(b, Block::Para(_) | Block::Heading(..) | Block::List { .. } | Block::Quote(..))
 }
 
 fn cap_prose_width(el: El, width: Option<f32>, center: bool) -> El {

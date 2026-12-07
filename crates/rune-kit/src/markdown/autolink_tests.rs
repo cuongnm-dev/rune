@@ -211,7 +211,7 @@ fn autolinks_in_headings_lists_quotes_tables_and_halfwidth_cjk() {
     let Block::Para(li) = &items[0][0] else { panic!("{items:?}") };
     assert_eq!(li.links.iter().map(|(a, z, u)| (&li.text[*a..*z], u.as_str())).collect::<Vec<_>>(), [("https://list.example/item", "https://list.example/item")]);
 
-    let Block::Quote(q) = &blocks[2] else { panic!("{blocks:?}") };
+    let Block::Quote(_, q) = &blocks[2] else { panic!("{blocks:?}") };
     let Block::Para(qp) = &q[0] else { panic!("{q:?}") };
     assert_eq!(qp.links.iter().map(|(a, z, u)| (&qp.text[*a..*z], u.as_str())).collect::<Vec<_>>(), [("https://quote.example/a", "https://quote.example/a")]);
 

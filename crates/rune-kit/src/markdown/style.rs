@@ -24,6 +24,8 @@ pub struct MarkdownStyle {
     pub(super) code_block_border: Color,
     pub(super) quote_rule: Color,
     pub(super) quote: QuoteLook,
+    /// GitHub alerts' rule and title colours (see [`MarkdownStyle::alert`]).
+    pub(super) alert: AlertLook,
     pub(super) rule: Color,
     pub(super) body: TextStyle,
     /// Levels 1 to 3, then 4 and deeper.
@@ -70,6 +72,8 @@ pub struct MarkdownStyle {
     pub(super) table_pad: [f32; 2],
     pub(super) table_flush_left: bool,
     pub(super) table_frame: Option<TableFrame>,
+    /// The frame's or outline's corner radius (see [`MarkdownStyle::table_radius`]).
+    pub(super) table_radius: f32,
     pub(super) table_body: Option<TableBody>,
     /// Header cell padding (x, y) when it differs from the body's.
     pub(super) table_head_pad: Option<[f32; 2]>,
@@ -125,6 +129,15 @@ pub(super) struct QuoteLook {
     pub(super) width: f32,
     pub(super) pad: f32,
     pub(super) text: Option<Color>,
+}
+
+/// GitHub alerts' look (see [`MarkdownStyle::alert`]): one colour per kind, in
+/// [`Alert::ALL`]'s order, for the rule and the title, and the rule's width. The body keeps the
+/// text colour, as GitHub's does.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct AlertLook {
+    pub(super) colors: [Color; 5],
+    pub(super) width: f32,
 }
 
 /// Shell fences' frame and text (see [`MarkdownStyle::shell_code`]).
@@ -195,6 +208,9 @@ impl MarkdownStyle {
             code_block_border: c.border_muted,
             quote_rule: c.layer_03,
             quote: QuoteLook { width: 2.0, pad: 12.0, text: None },
+            // GitHub's alert hues, from the kit's status roles: note info, tip success, important
+            // the accent, warning and caution their own.
+            alert: AlertLook { colors: [c.info.icon, c.success.icon, c.text_accent, c.warning.icon, c.danger.icon], width: 3.0 },
             rule: c.border_base,
             body,
             headings: [heading(17.0, 24.0), heading(15.0, 24.0), heading(13.0, 20.0), heading(13.0, 20.0)],
@@ -232,6 +248,7 @@ impl MarkdownStyle {
             table_pad: [10.0, 6.0],
             table_flush_left: false,
             table_frame: None,
+            table_radius: 6.0,
             table_body: None,
             table_head_pad: None,
             table_full_width: false,

@@ -86,7 +86,66 @@ pub(crate) struct RenderedMath {
 pub(crate) enum MathStatus {
     Ready(RenderedMath),
     Pending,
-    Failed,
+    Failed(MathFail),
+}
+
+/// Why a formula didn't render, as [`crate::markdown::BlockError`]'s `math_*` codes name it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MathFail {
+    /// The TeX doesn't read.
+    Parse,
+    /// Over a cap: input size, fuel, memory, time, wire or bitmap.
+    Limit,
+    /// No renderer: its module or worker couldn't start, or the queue is full.
+    Unavailable,
+}
+
+impl MathFail {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            MathFail::Parse => "math_parse",
+            MathFail::Limit => "math_limit",
+            MathFail::Unavailable => "math_unavailable",
+        }
+    }
+}
+
+/// The 1-based line of `tex` where its braces or `\begin{…}`/`\end{…}` pairs stop matching:
+/// the first closer with no opener, else the last opener left open. Code finds this because the
+/// sandboxed parser reports no position (rejected: a second, host-side TeX parser).
+pub(crate) fn unbalanced_line(tex: &str) -> Option<usize> {
+    let mut open: Vec<(usize, &str)> = Vec::new();
+    for (n, line) in tex.lines().enumerate() {
+        let mut rest = line;
+        while let Some(i) = rest.find(['{', '}', '\\']) {
+            let at = &rest[i..];
+            let env = |p: &str| at.strip_prefix(p).and_then(|r| r.split('}').next()).map(|name| (name, p.len() + name.len() + 1));
+            if let Some((name, len)) = env("\\begin{") {
+                open.push((n + 1, name));
+                rest = at.get(len..).unwrap_or("");
+            } else if let Some((name, len)) = env("\\end{") {
+                if open.pop().is_none_or(|(_, o)| o != name) {
+                    return Some(n + 1);
+                }
+                rest = at.get(len..).unwrap_or("");
+            } else if let Some(r) = at.strip_prefix('{') {
+                open.push((n + 1, "{"));
+                rest = r;
+            } else if let Some(r) = at.strip_prefix('}') {
+                if open.pop().is_none_or(|(_, o)| o != "{") {
+                    return Some(n + 1);
+                }
+                rest = r;
+            } else {
+                // A backslash escapes the next character (`\{`, `\\`).
+                let mut c = at.chars();
+                c.next();
+                c.next();
+                rest = c.as_str();
+            }
+        }
+    }
+    open.last().map(|(n, _)| *n)
 }
 
 static CACHE: OnceLock<Mutex<MathCache>> = OnceLock::new();
@@ -230,9 +289,9 @@ pub fn version(key: &str) -> u64 {
     })
 }
 
-fn finish_job(key: MathKey, rendered: Option<raster::Rasterized>) {
+fn finish_job(key: MathKey, rendered: Result<raster::Rasterized, MathFail>) {
     let entry = match rendered {
-        Some(r) => CacheEntry::Ready(RenderedMath {
+        Ok(r) => CacheEntry::Ready(RenderedMath {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             pixels: r.pixels,
             width_pt: r.width_pt,
@@ -241,7 +300,7 @@ fn finish_job(key: MathKey, rendered: Option<raster::Rasterized>) {
             margin_pt: r.margin_pt,
             byte_len: r.byte_len,
         }),
-        None => CacheEntry::Failed,
+        Err(fail) => CacheEntry::Failed(fail),
     };
     if let Ok(mut guard) = cache().lock() {
         let src = key.src.clone();
@@ -325,7 +384,7 @@ fn inline_tex(raw: &str) -> Option<String> {
 pub(crate) fn poll_inline(raw: &str, body_pt: f32, ink: Color, scale: f32) -> MathStatus {
     match inline_tex(raw) {
         Some(tex) => poll_or_enqueue(&tex, body_pt, ink, scale),
-        None => MathStatus::Failed,
+        None => MathStatus::Failed(MathFail::Parse),
     }
 }
 
@@ -349,15 +408,18 @@ pub(crate) fn is_rendered(source: &str) -> bool {
 /// built ([`collect`]).
 pub(crate) fn poll_or_enqueue(source: &str, body_pt: f32, ink: Color, scale: f32) -> MathStatus {
     let trimmed = source.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_INPUT_BYTES {
-        return MathStatus::Failed;
+    if trimmed.is_empty() {
+        return MathStatus::Failed(MathFail::Parse);
+    }
+    if trimmed.len() > MAX_INPUT_BYTES {
+        return MathStatus::Failed(MathFail::Limit);
     }
     pump_waiting();
     let key = MathKey::new(trimmed, body_pt, ink, scale);
     let commit = rune::commit_generation();
     let (status, seen) = {
         let Ok(mut guard) = cache().lock() else {
-            return MathStatus::Failed;
+            return MathStatus::Failed(MathFail::Unavailable);
         };
         guard.commit = guard.commit.max(commit);
         // Read with the status, so a render finishing before the row's build ends still moves it.
@@ -368,7 +430,7 @@ pub(crate) fn poll_or_enqueue(source: &str, body_pt: f32, ink: Color, scale: f32
                 let status = match &c.entry {
                     CacheEntry::Ready(r) => MathStatus::Ready(r.clone()),
                     CacheEntry::Pending => MathStatus::Pending,
-                    CacheEntry::Failed => MathStatus::Failed,
+                    CacheEntry::Failed(fail) => MathStatus::Failed(*fail),
                 };
                 if matches!(status, MathStatus::Ready(_)) {
                     guard.touch(&key);
@@ -387,13 +449,13 @@ pub(crate) fn poll_or_enqueue(source: &str, body_pt: f32, ink: Color, scale: f32
         }
         // The queue is full: the render waits its turn (still Pending), or, past that, this build
         // shows the code and the next build of the row asks again.
-        let Ok(mut guard) = cache().lock() else { return MathStatus::Failed };
+        let Ok(mut guard) = cache().lock() else { return MathStatus::Failed(MathFail::Unavailable) };
         if guard.waiting.len() < MAX_WAITING {
             guard.waiting.push_back(Waiting { key: key.clone(), em_pt: body_pt, ink, scale });
             return MathStatus::Pending;
         }
         guard.remove_entry(&key);
-        MathStatus::Failed
+        MathStatus::Failed(MathFail::Unavailable)
     });
     if matches!(status, MathStatus::Pending) {
         COLLECTING.with_borrow_mut(|stack| {
@@ -450,7 +512,8 @@ pub(crate) fn warm_inline_for_test(raw: &str, body_pt: f32, ink: Color, scale: f
     let key = MathKey::new(tex.trim(), body_pt, ink, scale);
     let rendered = eval_wire_for_proof(&tex)
         .and_then(|bytes| wire::decode(&bytes))
-        .and_then(|dl| raster::rasterize(&dl, body_pt, ink, scale));
+        .and_then(|dl| raster::rasterize(&dl, body_pt, ink, scale))
+        .ok_or(MathFail::Parse);
     finish_job(key, rendered);
 }
 
@@ -466,6 +529,6 @@ pub fn eval_wire_for_proof(source: &str) -> Option<Vec<u8>> {
         if slot.is_none() {
             *slot = sandbox::Sandbox::new();
         }
-        slot.as_mut()?.eval_wire(source.trim())
+        slot.as_mut()?.eval_wire(source.trim()).ok()
     })
 }

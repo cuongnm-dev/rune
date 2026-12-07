@@ -66,7 +66,7 @@ impl Dirs {
                     Block::Table(t) => {
                         map.insert(std::ptr::from_ref(b) as usize, table_dir(t));
                     }
-                    Block::Quote(inner) => {
+                    Block::Quote(_, inner) => {
                         stack.push(DirWork::FinishQuote(b, inner));
                         stack.push(DirWork::Enter(inner));
                     }

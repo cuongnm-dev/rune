@@ -168,6 +168,12 @@ impl MarkdownStyle {
         self.table_frame = Some(TableFrame { fill, ring, pad: pts(pad) });
         self
     }
+    /// The corner radius of a table's frame or outline, in points (6 by default; 0 for square
+    /// corners).
+    pub fn table_radius(mut self, radius: f32) -> Self {
+        self.table_radius = pts(radius);
+        self
+    }
     /// The body rows on a card of their own inside the frame: filled `fill`, rounded `radius`,
     /// with `shadows` under it (an elevation, e.g. the kit's `elevation.raised`). The header
     /// then sits on the frame with no fill and no rule under it, and rules run between body
@@ -313,6 +319,7 @@ impl Renderer<'_> {
             (widths, over)
         });
         let stationary_body = fixed.is_some() && s.table_body.is_some();
+        let rad = s.table_radius;
         let mut frame = col().role(if fixed.is_some() { "" } else { "table" }).w_full();
         if !stationary_body {
             frame = frame.padding(inset);
@@ -326,8 +333,8 @@ impl Renderer<'_> {
         }
         if let Some(fill) = fill {
             match fixed {
-                Some(_) => decor = decor.radius(6.0).fill(fill),
-                None => frame = frame.radius(6.0).fill(fill),
+                Some(_) => decor = decor.radius(rad).fill(fill),
+                None => frame = frame.radius(rad).fill(fill),
             }
         }
         if self.streaming {
@@ -361,19 +368,19 @@ impl Renderer<'_> {
             }
         };
         let round = ring.is_some() || fill.is_some();
-        let mut viewport_corners = if round { [6.0; 4] } else { [0.0; 4] };
+        let mut viewport_corners = if round { [rad; 4] } else { [0.0; 4] };
         if let Some(body) = &s.table_body {
             // The frame doesn't clip, so the card's shadow shows past it; the header row and
             // the card clip their own overflow instead.
             if let Some(ring) = ring {
                 match fixed {
-                    Some(_) => decor = ringed(decor.radius(6.0), ring),
-                    None => frame = ringed(frame.radius(6.0), ring),
+                    Some(_) => decor = ringed(decor.radius(rad), ring),
+                    None => frame = ringed(frame.radius(rad), ring),
                 }
             }
             // The header's overflow stops at the frame's rounded top corners (handled by the
             // stationary viewport when `fixed` is set).
-            let r = if round { (6.0 - inset).max(0.0) } else { 0.0 };
+            let r = if round { (rad - inset).max(0.0) } else { 0.0 };
             let clip_head = round && !stationary_body;
             let live_cols = self.streaming && t.open;
             let head_extra = hash_of((1u8, clip_head, r.to_bits(), live_cols));
@@ -431,14 +438,14 @@ impl Renderer<'_> {
             }
         } else {
             match (ring, fixed.is_some()) {
-                (Some(ring), true) => decor = ringed(decor.radius(6.0), ring),
-                (Some(ring), false) => frame = ringed(frame.radius(6.0), ring).clip_rounded(6.0),
+                (Some(ring), true) => decor = ringed(decor.radius(rad), ring),
+                (Some(ring), false) => frame = ringed(frame.radius(rad), ring).clip_rounded(rad),
                 (None, true) => {}
                 (None, false) => frame = frame.clip_soft(0.0),
             }
             // The header's square fill would paint over the outline where it curves in at the
             // frame's corners, so it rounds by the radius left inside the inset.
-            let r = (6.0 - inset).max(0.0);
+            let r = (rad - inset).max(0.0);
             let b = if t.rows.is_empty() { r } else { 0.0 };
             let live_cols = self.streaming && t.open;
             let head_extra = hash_of((3u8, ring.is_some(), r.to_bits(), b.to_bits(), live_cols));

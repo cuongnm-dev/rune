@@ -78,6 +78,17 @@ impl MarkdownStyle {
         self.quote = QuoteLook { width: width.max(0.0), pad: pad.max(0.0), text: Some(text) };
         self
     }
+    /// A GitHub alert's colour, for its rule and title (by default the kit's status roles:
+    /// note `info`, tip `success`, important `text_accent`, warning `warning`, caution `danger`).
+    pub fn alert(mut self, kind: Alert, color: Color) -> Self {
+        self.alert.colors[kind as usize] = color;
+        self
+    }
+    /// The width of a GitHub alert's rule in points (3 by default).
+    pub fn alert_rule_width(mut self, width: f32) -> Self {
+        self.alert.width = width.max(0.0);
+        self
+    }
     /// The colour of a link under the pointer, underlined in it (the link colour by default).
     pub fn link_hover(mut self, c: Color) -> Self {
         self.link_hover = Some(c);

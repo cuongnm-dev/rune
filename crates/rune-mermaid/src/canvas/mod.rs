@@ -367,6 +367,14 @@ impl Scene {
         card.child(self.diagram_el(streaming, None))
     }
 
+    /// The width its card takes with the drawing at full size (before it shrinks to fit
+    /// `paint.max_width`): the drawing or the title, whichever is wider, plus the card's padding
+    /// and border, as [`room`] counts them.
+    pub(crate) fn card_width(&self, paint: &DiagramStyle) -> f32 {
+        let title = self.title.as_deref().filter(|t| !t.trim().is_empty()).map_or(0.0, |t| measure(t, title_font(paint)).size[0] + 2.0);
+        self.full[0].max(title) + 2.0 * CARD_PAD + 2.0
+    }
+
     /// The title and drawing without the card around them, and the size they take.
     pub(crate) fn drawing(&self, paint: &DiagramStyle, marks: Marks<'_>) -> (El, [f32; 2]) {
         let mut size = self.size;

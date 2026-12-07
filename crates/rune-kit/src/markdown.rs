@@ -327,6 +327,9 @@ pub struct DiagramFrame<'a> {
     pub source: &'a str,
     /// The fence is still arriving.
     pub open: bool,
+    /// How far it overhangs each side of the text column ([`MarkdownStyle::breakout`]); 0 when
+    /// it stays in it. The frame is placed at the widened width.
+    pub room: f32,
 }
 
 /// Markdown source as an element. See the module docs for cost and keys.

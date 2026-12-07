@@ -759,15 +759,17 @@ impl Renderer<'_> {
             Block::Mermaid(src) => {
                 let n = self.next_source.get();
                 self.next_source.set(n + 1);
-                self.mermaid(src, self.sources.get(n).filter(|s| s.len == src.len()), code_map, n)
+                self.mermaid(src, self.sources.get(n).filter(|s| s.len == src.len()), code_map, n, top_level)
             }
             Block::Table(t) => {
                 let (head_maps, row_maps) = match map {
                     BlockMap::Table { head, rows } => (head.as_slice(), rows.as_slice()),
                     _ => (&[][..], &[][..]),
                 };
+                let broken = self.table_breakout(t, top_level);
                 if self.table_frame.is_none() && self.table_rows.is_none() {
-                    return bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level), bidi::table_dir(t));
+                    let card = bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level), bidi::table_dir(t));
+                    return self.broken_out(card, broken);
                 }
                 // The table's lines of the source, from its cells' source spans.
                 let (lo, hi) = head_maps.iter().chain(row_maps.iter().flatten()).flat_map(|m| m.0.iter()).fold((usize::MAX, 0), |(lo, hi), (s, _)| (lo.min(s.start), hi.max(s.end)));
@@ -786,10 +788,11 @@ impl Renderer<'_> {
                     (t, pre.and_then(|p| p.table.as_deref()), row_maps)
                 };
                 let card = bidi::directed(self.table(drawn, pre_t, head_maps, row_maps, top_level), bidi::table_dir(t));
-                match &self.table_frame {
-                    Some(f) => f(card, &TableFrame { at, source: src.get(at..end).unwrap_or(""), rows: t.rows.len(), shown, open: t.open }),
+                let framed = match &self.table_frame {
+                    Some(f) => f(card, &TableFrame { at, source: src.get(at..end).unwrap_or(""), rows: t.rows.len(), shown, open: t.open, room: self.breakout_room(broken) }),
                     None => card,
-                }
+                };
+                self.broken_out(framed, broken)
             }
             Block::Image { src, alt, title } => self.image(src, alt, title),
             Block::Rule if s.rule.a <= 0.0 => el().w_full().h(0.0),

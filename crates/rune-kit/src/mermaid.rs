@@ -118,6 +118,11 @@ pub(crate) fn diagram(src: &str, paint: &DiagramPaint, streaming: bool, open: bo
     Ok(card.role("figure").label(kind(src)).description(src.trim()))
 }
 
+/// The width `src`'s card takes at full size under `paint` ([`rune_mermaid::card_width`]).
+pub(crate) fn card_width(src: &str, paint: &DiagramPaint, growing: bool) -> Option<f32> {
+    rune_mermaid::card_width(src, &style(paint), hover(paint), paint.hover, growing)
+}
+
 /// What a diagram's first word says it is, as a reader names it.
 fn kind(src: &str) -> &'static str {
     let first = src.split_whitespace().find(|w| !w.starts_with("%%")).unwrap_or("");

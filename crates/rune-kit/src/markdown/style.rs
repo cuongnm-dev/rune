@@ -90,6 +90,16 @@ pub struct MarkdownStyle {
     pub(super) block_margin: [[f32; 2]; 3],
     /// A wide table's scroll bar thumb, at rest and under the pointer (`None`: no bar).
     pub(super) table_bar: Option<[Color; 2]>,
+    /// The scroll bar shows at rest too (see [`MarkdownStyle::table_scroll_bar_always`]).
+    pub(super) table_bar_always: bool,
+    /// A scrolling table's first column holds still on this fill (`None`: it scrolls too).
+    pub(super) table_sticky: Option<Color>,
+    /// The widest a column grows before its cells wrap (`None`: as wide as its content).
+    pub(super) table_max_column: Option<f32>,
+    /// How far a top-level table or diagram may widen past each side of the text column.
+    pub(super) breakout: f32,
+    /// The fewest header columns a top-level table breaks out with.
+    pub(super) table_breakout_columns: usize,
     /// The text column's width, when the app knows it (see [`MarkdownStyle::text_width`]).
     pub(super) text_width: Option<f32>,
     /// Maximum width of top-level prose blocks (see [`MarkdownStyle::prose_width`]).
@@ -259,6 +269,11 @@ impl MarkdownStyle {
             code_margin: [12.0, 24.0],
             block_margin: [[8.0, 12.0], [16.0, 16.0], [32.0, 32.0]],
             table_bar: None,
+            table_bar_always: false,
+            table_sticky: None,
+            table_max_column: None,
+            breakout: 0.0,
+            table_breakout_columns: usize::MAX,
             text_width: None,
             prose_width: None,
             prose_center: false,

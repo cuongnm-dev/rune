@@ -421,9 +421,9 @@ impl Renderer<'_> {
     /// (or for a type it doesn't draw), its source as a code block. While [`Renderer::streaming`],
     /// a fence whose header may yet draw shows nothing until it does, so the source never
     /// flashes before the diagram.
-    pub(in crate::markdown) fn mermaid(&self, src: &str, source: Option<&Source>, map: Option<&SpanMap>, index: usize) -> El {
+    pub(in crate::markdown) fn mermaid(&self, src: &str, source: Option<&Source>, map: Option<&SpanMap>, index: usize, top_level: bool) -> El {
         #[cfg(not(feature = "mermaid"))]
-        let _ = index;
+        let _ = (index, top_level);
         #[cfg(feature = "mermaid")]
         {
             let open = source.is_some_and(|s| s.open);
@@ -431,14 +431,24 @@ impl Renderer<'_> {
             // The card sits in a bare holder, so a fence that draws nothing yet holds its place
             // and the card mounts into it (fading in) rather than the block turning into one.
             let holder = || col().w_full().transition(rune::Transition::none());
-            let err = match crate::mermaid::diagram(lines, &self.s.diagram, self.streaming, open) {
+            // A top-level diagram may fit `breakout` past each side of the column: drawn to fit
+            // that, and as wide as its card at full size (at most that).
+            let (paint, broken) = match self.s.text_width.filter(|_| top_level && self.s.breakout > 0.0) {
+                Some(text) => {
+                    let paint = crate::markdown::style::DiagramPaint { max_width: text + 2.0 * self.s.breakout, ..self.s.diagram };
+                    let want = crate::mermaid::card_width(lines, &paint, self.streaming && open);
+                    (paint, want.and_then(|w| self.breakout_width(w, top_level)))
+                }
+                None => (self.s.diagram, None),
+            };
+            let err = match crate::mermaid::diagram(lines, &paint, self.streaming, open) {
                 Ok(d) => {
                     let card = d.key("card");
                     let card = match &self.diagram_frame {
-                        Some(f) => f(card, &DiagramFrame { index, source: lines, open }),
+                        Some(f) => f(card, &DiagramFrame { index, source: lines, open, room: self.breakout_room(broken) }),
                         None => card,
                     };
-                    return holder().child(card);
+                    return self.broken_out(holder().child(card), broken);
                 }
                 Err(err) => err,
             };

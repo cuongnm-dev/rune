@@ -348,6 +348,16 @@ fn render_inner(src: &str, style: &DiagramStyle, hover: Hover, color: Color, mod
     scene.map(|s| s.el(style, mode != Mode::Still))
 }
 
+/// The width `src`'s card takes with its drawing at full size, before it shrinks to fit
+/// [`DiagramStyle::max_width`]: what a host that may widen the card asks for. `growing` reads the
+/// layout [`render_streaming`] draws, otherwise the one [`render_with_hover`] draws; either is
+/// cached, so the render that follows reuses it.
+pub fn card_width(src: &str, style: &DiagramStyle, hover: Hover, color: Color, growing: bool) -> Option<f32> {
+    let hover = (hover != Hover::Off).then_some((hover, color));
+    let scene = if growing { scenes::growing(src, style, hover) } else { scenes::built(src, style, hover, None).0 };
+    scene.ok().map(|s| s.card_width(style))
+}
+
 /// Whether `src` parses as a supported diagram under the default item limit (400).
 pub fn supported(src: &str) -> bool {
     parse(src).is_some()

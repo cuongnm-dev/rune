@@ -69,7 +69,9 @@ pub(super) enum Effect<J> {
     /// Answer [`Event::Due`] with `attempt` once the clock reaches `due`.
     Timer { attempt: Attempt, due: f64 },
     /// The render of `job` is over: the worker's bytes, or `None` when it failed.
-    Finish { job: J, bytes: Option<Vec<u8>> },
+    /// Its wire bytes, or why none: the worker's empty answer is TeX it can't read
+    /// (`Parse`), a crash or a missed deadline is a limit.
+    Finish { job: J, bytes: Result<Vec<u8>, super::MathFail> },
 }
 
 #[derive(Clone, Debug)]
@@ -142,7 +144,7 @@ impl<J: Clone> Machine<J> {
                 self.restart(now, &mut fx);
             }
             (State::Busy { worker, job, attempt, .. }, Event::Answer { attempt: a, bytes, now }) if a == attempt => {
-                fx.push(Effect::Finish { job, bytes });
+                fx.push(Effect::Finish { job, bytes: bytes.ok_or(super::MathFail::Parse) });
                 self.dispatch(worker, now, &mut fx);
             }
             (State::Busy { worker, job, attempt, due }, Event::Due { attempt: a, now }) if a == attempt => {
@@ -196,13 +198,13 @@ impl<J: Clone> Machine<J> {
 
     fn crash_busy(&mut self, worker: Attempt, job: J, now: f64, fx: &mut Effects<Effect<J>>) {
         fx.push(Effect::Kill { worker });
-        fx.push(Effect::Finish { job, bytes: None });
+        fx.push(Effect::Finish { job, bytes: Err(super::MathFail::Limit) });
         self.restart(now, fx);
     }
 
     fn fail_queue(&mut self, fx: &mut Effects<Effect<J>>) {
         for job in self.queue.drain(..) {
-            fx.push(Effect::Finish { job, bytes: None });
+            fx.push(Effect::Finish { job, bytes: Err(super::MathFail::Limit) });
         }
     }
 

@@ -137,7 +137,7 @@ pub(super) fn margins(b: &Block, s: &MarkdownStyle) -> (f32, f32) {
         }
         Block::Code { .. } | Block::Diff(_) | Block::Mermaid(_) => (s.code_margin[0], s.code_margin[1]),
         Block::List { .. } => (s.block_margin[0][0], s.block_margin[0][1]),
-        Block::Quote(_) => (s.block_margin[1][0], s.block_margin[1][1]),
+        Block::Quote(..) => (s.block_margin[1][0], s.block_margin[1][1]),
         Block::Rule => (s.block_margin[2][0], s.block_margin[2][1]),
         Block::Table(_) => (s.table_margin[0], s.table_margin[1]),
         Block::Image { .. } => (s.image_margin[0], s.image_margin[1]),
@@ -167,7 +167,7 @@ fn collapsed_top(mut b: &Block, s: &MarkdownStyle, mut i: usize, mut in_item: bo
     loop {
         top = top.max(own_margins(b, s, i, in_item).0);
         match b {
-            Block::Quote(inner) => match inner.first() {
+            Block::Quote(_, inner) => match inner.first() {
                 Some(f) => (b, i, in_item) = (f, 0, false),
                 None => return top,
             },
@@ -185,7 +185,7 @@ fn collapsed_bottom(mut b: &Block, s: &MarkdownStyle, mut i: usize, mut in_item:
     loop {
         bot = bot.max(own_margins(b, s, i, in_item).1);
         match b {
-            Block::Quote(inner) => match inner.last() {
+            Block::Quote(_, inner) => match inner.last() {
                 Some(l) => (b, i, in_item) = (l, inner.len() - 1, false),
                 None => return bot,
             },

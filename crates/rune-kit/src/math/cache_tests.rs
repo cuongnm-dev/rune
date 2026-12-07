@@ -9,7 +9,7 @@ fn key(src: &str) -> MathKey {
 fn touching_moves_an_entry_to_the_back_of_the_lru_and_removing_drops_it() {
     let mut c = MathCache::default();
     for s in ["a", "b", "c"] {
-        c.insert(key(s), CacheEntry::Failed);
+        c.insert(key(s), CacheEntry::Failed(super::MathFail::Parse));
     }
     c.touch(&key("a"));
     assert_eq!(c.lru_keys(), [key("b"), key("c"), key("a")]);
@@ -25,12 +25,12 @@ fn touching_moves_an_entry_to_the_back_of_the_lru_and_removing_drops_it() {
 fn a_full_cache_evicts_the_least_recently_used_entry_it_may() {
     let mut c = MathCache::default();
     for i in 0..256 {
-        c.insert(key(&format!("s{i}")), CacheEntry::Failed);
+        c.insert(key(&format!("s{i}")), CacheEntry::Failed(super::MathFail::Parse));
     }
     c.insert(key("pending"), CacheEntry::Pending);
     c.commit = 100;
     c.touch(&key("s0"));
-    c.insert(key("new"), CacheEntry::Failed);
+    c.insert(key("new"), CacheEntry::Failed(super::MathFail::Parse));
     assert_eq!(c.entries.len(), 256);
     assert!(c.entries.contains_key(&key("s0")), "a touched entry stays");
     assert!(!c.entries.contains_key(&key("s1")), "the least recently used goes first");

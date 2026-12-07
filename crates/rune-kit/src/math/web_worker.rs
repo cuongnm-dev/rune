@@ -23,7 +23,7 @@ use web_sys::{Blob, BlobPropertyBag, ErrorEvent, MessageEvent, Url, Worker};
 use super::raster;
 use super::wire::{self, MAX_WIRE_BYTES};
 use super::worker_machine::{Effect, Event, Machine};
-use super::{MathKey, finish_job};
+use super::{MathFail, MathKey, finish_job};
 
 pub(super) const MAX_INPUT_BYTES: usize = 16 * 1024;
 const MAX_WASM_INFLATE_BYTES: usize = 4 * 1024 * 1024;
@@ -118,10 +118,10 @@ fn drive(cell: &Rc<RefCell<WebSandbox>>, first: Event<Job>) {
                 }
                 Effect::Timer { attempt, due } => arm_timer(cell, attempt, due),
                 Effect::Finish { job, bytes } => {
-                    let rendered = bytes
-                        .as_deref()
-                        .and_then(wire::decode)
-                        .and_then(|dl| raster::rasterize(&dl, job.em_pt, job.ink, job.scale));
+                    let rendered = bytes.and_then(|b| {
+                        let dl = wire::decode(&b).ok_or(MathFail::Limit)?;
+                        raster::rasterize(&dl, job.em_pt, job.ink, job.scale).ok_or(MathFail::Limit)
+                    });
                     finish_job(job.key, rendered);
                 }
             }

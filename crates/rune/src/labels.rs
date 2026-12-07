@@ -175,6 +175,19 @@ pub enum Label<'a> {
     /// A find bar's status readout for `current` (1-based, or `0` when no match is active) of
     /// `total` matches (English: `"{current} of {total}"`).
     MatchCount(usize, usize),
+    /// A Markdown GitHub alert's title, by its kind as written lower-case: `"note"`, `"tip"`,
+    /// `"important"`, `"warning"` or `"caution"` (English: `"Note"`, `"Tip"`, …).
+    Alert(&'a str),
+    /// What went wrong when a Markdown diagram or display formula could not draw and its source
+    /// shows instead, by its stable code (`"mermaid_item_limit"`, `"math_parse"`, …; see
+    /// `rune_kit::markdown::BlockError`), with the limit it ran into when it has one
+    /// (English: `"Diagram is over its limit of 40"`).
+    BlockFailed { code: &'a str, limit: Option<usize> },
+    /// Where such a block failed, as a 1-based line of its source (English: `"line 3"`).
+    BlockFailedAt(usize),
+    /// The way out of such a failure, by its stable code (English: `"Split it into smaller
+    /// diagrams"`).
+    BlockFailedFix(&'a str),
 }
 
 type Namer = Arc<dyn Fn(Label<'_>) -> Option<String> + Send + Sync>;
@@ -285,6 +298,41 @@ pub(crate) fn english(label: Label<'_>) -> String {
         Label::NextMatch => "Next match".into(),
         Label::NoMatches => "No matches".into(),
         Label::MatchCount(current, total) => format!("{current} of {total}"),
+        Label::Alert(kind) => {
+            let mut c = kind.chars();
+            c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+        }
+        Label::BlockFailed { code, limit } => block_failed(code, limit),
+        Label::BlockFailedAt(line) => format!("line {line}"),
+        Label::BlockFailedFix(code) => block_failed_fix(code).into(),
+    }
+}
+
+fn block_failed(code: &str, limit: Option<usize>) -> String {
+    let limit = limit.unwrap_or_default();
+    match code {
+        "mermaid_empty" => "The diagram is empty".into(),
+        "mermaid_unsupported" => "This diagram type can't be drawn".into(),
+        "mermaid_item_limit" => format!("Diagram is over its limit of {limit}"),
+        "mermaid_depth_limit" => format!("Diagram nests deeper than {limit} levels"),
+        "mermaid_layout_limit" => "Diagram is too tangled to lay out".into(),
+        "mermaid_no_items" => "Nothing in the diagram could be read".into(),
+        "math_parse" => "The formula doesn't parse".into(),
+        "math_limit" => "The formula is too large to draw".into(),
+        _ => "This block couldn't be drawn".into(),
+    }
+}
+
+fn block_failed_fix(code: &str) -> &'static str {
+    match code {
+        "mermaid_empty" => "Add a diagram type and its items",
+        "mermaid_unsupported" => "Use flowchart, sequence, state, class, ER, gantt, pie or xychart",
+        "mermaid_item_limit" | "mermaid_layout_limit" => "Split it into smaller diagrams",
+        "mermaid_depth_limit" => "Flatten its nested groups",
+        "mermaid_no_items" => "Fix the statement on that line",
+        "math_parse" => r"Check its braces and \begin/\end pairs",
+        "math_limit" => "Split it into smaller formulas",
+        _ => "The source is shown instead",
     }
 }
 

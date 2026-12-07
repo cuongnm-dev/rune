@@ -74,6 +74,7 @@ use crate::Kit;
 
 mod autolink;
 mod bidi;
+mod block_error;
 mod cache;
 mod dialect;
 mod emoji;
@@ -94,6 +95,7 @@ mod table;
 mod task;
 mod text_links;
 
+pub use block_error::BlockError;
 pub use dialect::Dialect;
 pub use find::{Case, Rendered, find, find_with};
 pub use image::{ImageFrame, MissingImage};
@@ -158,7 +160,9 @@ pub enum Block {
     Heading(u8, Inline),
     Code(String),
     List { start: Option<u64>, items: Vec<Vec<Block>> },
-    Quote(Vec<Block>),
+    /// A block quote, or a GitHub alert (`> [!NOTE]` and the rest) when it names its kind: the
+    /// alert's marker line is not among its blocks.
+    Quote(Option<Alert>, Vec<Block>),
     Rule,
     /// A GFM table.
     Table(Table),
@@ -170,6 +174,47 @@ pub enum Block {
     /// `img { display: block }` sets one: a paragraph around it splits into the text before
     /// and after it. An image inside a link or emphasis stays its alt text in the line.
     Image { src: String, alt: String, title: String },
+}
+
+/// A GitHub alert's kind (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`),
+/// as GitHub's Markdown reads them; [`MarkdownStyle::alert`] colours each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Alert {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+impl Alert {
+    /// Every kind, in GitHub's order.
+    pub const ALL: [Alert; 5] = [Alert::Note, Alert::Tip, Alert::Important, Alert::Warning, Alert::Caution];
+
+    /// Its name as written in the marker, lower-case (`"note"`), which `rune::Label::Alert`
+    /// names it by.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Alert::Note => "note",
+            Alert::Tip => "tip",
+            Alert::Important => "important",
+            Alert::Warning => "warning",
+            Alert::Caution => "caution",
+        }
+    }
+}
+
+impl From<pulldown_cmark::BlockQuoteKind> for Alert {
+    fn from(k: pulldown_cmark::BlockQuoteKind) -> Self {
+        use pulldown_cmark::BlockQuoteKind as K;
+        match k {
+            K::Note => Alert::Note,
+            K::Tip => Alert::Tip,
+            K::Important => Alert::Important,
+            K::Warning => Alert::Warning,
+            K::Caution => Alert::Caution,
+        }
+    }
 }
 
 /// A GFM table. Rows may have fewer cells than there are columns.

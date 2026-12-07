@@ -278,7 +278,7 @@ fn block_bytes(root: &Block) -> usize {
             Block::Code(s) | Block::Diff(s) | Block::Mermaid(s) => total += s.len(),
             Block::Image { src, alt, title } => total += src.len() + alt.len() + title.len(),
             Block::Rule => {}
-            Block::Quote(inner) => stack.extend(inner.iter()),
+            Block::Quote(_, inner) => stack.extend(inner.iter()),
             Block::List { items, .. } => {
                 total += items.len() * size_of::<Vec<Block>>();
                 stack.extend(items.iter().flatten());
@@ -442,7 +442,7 @@ fn transform_block(
                         let out = transform_table(t, map, pre, key, wire);
                         block_vals.push(out);
                     }
-                    Block::Quote(inner) => {
+                    Block::Quote(_, inner) => {
                         let inner_maps = match map { BlockMap::Quote(m) => m.as_slice(), _ => &[][..] };
                         stack.push(Step::FinishQuote(b, pre, inner.len()));
                         for (i, child) in inner.iter().enumerate().rev() {
@@ -477,7 +477,7 @@ fn transform_block(
                     block_vals.push(BlockOut::Unchanged);
                     continue;
                 }
-                let Block::Quote(orig_inner) = orig_b else { unreachable!() };
+                let Block::Quote(alert, orig_inner) = orig_b else { unreachable!() };
                 let mut new_inner = Vec::with_capacity(n);
                 let mut new_pres = Vec::with_capacity(n);
                 let mut edits = Vec::with_capacity(n);
@@ -497,8 +497,8 @@ fn transform_block(
                         }
                     }
                 }
-                let new_b = Block::Quote(new_inner);
-                let new_pre = memo::rebuild_quote_meta(new_pres.into_boxed_slice());
+                let new_b = Block::Quote(*alert, new_inner);
+                let new_pre = memo::rebuild_quote_meta(*alert, new_pres.into_boxed_slice());
                 let block_edits = if any_edits { BlockEdits::Quote(edits.into_boxed_slice()) } else { BlockEdits::None };
                 let bytes = block_bytes(&new_b) + new_pre.heap_bytes() + block_edits.heap_bytes() + 128;
                 CACHE.with_borrow_mut(|c| {

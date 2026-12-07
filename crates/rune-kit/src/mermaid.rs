@@ -105,15 +105,17 @@ fn hover(paint: &DiagramPaint) -> Hover {
 /// own; `open`: `src` is the complete lines of a fence still arriving, so the diagram only grows
 /// ([`rune_mermaid::render_streaming`]) until the fence closes and it settles
 /// ([`rune_mermaid::render_streamed`]).
-pub(crate) fn diagram(src: &str, paint: &DiagramPaint, streaming: bool, open: bool) -> Option<El> {
-    let render = match (streaming, open) {
-        (false, _) => rune_mermaid::render_with_hover,
-        (true, true) => rune_mermaid::render_streaming,
-        (true, false) => rune_mermaid::render_streamed,
+/// `src` drawn, or why not: `None` while its fence is still open and streaming (it may yet
+/// read), the [`MermaidError`] once it is complete.
+pub(crate) fn diagram(src: &str, paint: &DiagramPaint, streaming: bool, open: bool) -> Result<El, Option<MermaidError>> {
+    let (style, hover) = (&style(paint), hover(paint));
+    let card = match (streaming, open) {
+        (false, _) => rune_mermaid::try_render_with_hover(src, style, hover, paint.hover).map_err(Some)?,
+        (true, true) => rune_mermaid::render_streaming(src, style, hover, paint.hover).ok_or(None)?,
+        (true, false) => rune_mermaid::try_render_streamed(src, style, hover, paint.hover).map_err(Some)?,
     };
-    let card = render(src, &style(paint), hover(paint), paint.hover)?;
     // A drawing says nothing to a screen reader: it reads the diagram's kind, then its source.
-    Some(card.role("figure").label(kind(src)).description(src.trim()))
+    Ok(card.role("figure").label(kind(src)).description(src.trim()))
 }
 
 /// What a diagram's first word says it is, as a reader names it.
@@ -221,8 +223,8 @@ mod tests {
     fn markdown_mermaid_fence_rendering_and_fallback_remain_unchanged() {
         let md = MarkdownStyle::neutral(false);
         // Valid fence renders a diagram card; invalid fence returns None so Markdown falls back to code block.
-        assert!(diagram("flowchart LR\n  A --> B", &md.diagram, false, false).is_some());
-        assert!(diagram("kanban\n  todo", &md.diagram, false, false).is_none());
+        assert!(diagram("flowchart LR\n  A --> B", &md.diagram, false, false).is_ok());
+        assert!(diagram("kanban\n  todo", &md.diagram, false, false).is_err_and(|e| e.is_some_and(|e| e.code() == "mermaid_unsupported")));
         let doc = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nkanban\n  todo\n```\n".to_owned();
         let mut rt = rune::Runtime::new(
             doc,

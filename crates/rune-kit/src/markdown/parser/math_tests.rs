@@ -14,7 +14,7 @@ fn walk(bs: &[Block], out: &mut Vec<String>) {
         match b {
             Block::Para(i) | Block::Heading(_, i) => take(i, out),
             Block::List { items, .. } => items.iter().for_each(|it| walk(it, out)),
-            Block::Quote(inner) => walk(inner, out),
+            Block::Quote(_, inner) => walk(inner, out),
             Block::Table(t) => t.head.iter().chain(t.rows.iter().flatten()).for_each(|i| take(i, out)),
             _ => {}
         }
@@ -125,7 +125,7 @@ fn display(src: &str) -> Vec<(String, Option<String>)> {
                     *n += 1;
                 }
                 Block::Mermaid(_) => *n += 1,
-                Block::Quote(inner) => go(inner, srcs, n, out),
+                Block::Quote(_, inner) => go(inner, srcs, n, out),
                 Block::List { items, .. } => items.iter().for_each(|it| go(it, srcs, n, out)),
                 _ => {}
             }
@@ -155,7 +155,7 @@ fn a_paragraph_that_is_one_equation_is_display_math() {
 fn display_math_maps_back_to_its_source() {
     let src = "> $$\n> a\n> $$\n";
     let (blocks, _, _, _, _, maps) = parse_doc(src, true);
-    let Block::Quote(inner) = &blocks[0] else { panic!("{blocks:?}") };
+    let Block::Quote(_, inner) = &blocks[0] else { panic!("{blocks:?}") };
     assert_eq!(inner[..], [Block::Code("a".into())]);
     let BlockMap::Quote(m) = &maps[0] else { panic!() };
     let BlockMap::Code(m) = &m[0] else { panic!() };

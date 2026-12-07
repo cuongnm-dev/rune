@@ -74,7 +74,7 @@ fn soft_breaks_in_every_inline_context_match_hard_breaks_and_default_stays_commo
     assert_eq!(blocks("> line 1\n> line 2", true), blocks("> line 1  \n> line 2", false));
     assert_eq!(blocks("> line 1\nline 2", true), blocks("> line 1  \nline 2", false));
     let q_blocks = blocks("> line 1\n> line 2", false);
-    let [Block::Quote(q_off)] = q_blocks.as_slice() else { panic!() };
+    let [Block::Quote(_, q_off)] = q_blocks.as_slice() else { panic!() };
     assert_eq!(q_off, &[Block::Para(Inline { text: "line 1 line 2".into(), ..Inline::default() })]);
 
     let captured: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));

@@ -38,7 +38,7 @@ fn parses_each_block_type() {
     assert!(matches!(&b[2], Block::Heading(4, _)));
     assert!(matches!(&b[3], Block::List { start: None, items } if items.len() == 2));
     assert!(matches!(&b[4], Block::List { start: Some(3), items } if items.len() == 1));
-    assert!(matches!(&b[5], Block::Quote(q) if matches!(&q[0], Block::Para(i) if i.text == "quoted")));
+    assert!(matches!(&b[5], Block::Quote(_, q) if matches!(&q[0], Block::Para(i) if i.text == "quoted")));
     assert!(matches!(&b[6], Block::Rule));
     assert!(matches!(&b[7], Block::Code(c) if c == "fn main() {}"));
 }

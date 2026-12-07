@@ -425,19 +425,27 @@ impl Renderer<'_> {
             // The card sits in a bare holder, so a fence that draws nothing yet holds its place
             // and the card mounts into it (fading in) rather than the block turning into one.
             let holder = || col().w_full().transition(rune::Transition::none());
-            if let Some(d) = crate::mermaid::diagram(lines, &self.s.diagram, self.streaming, open) {
-                let card = d.key("card");
-                let card = match &self.diagram_frame {
-                    Some(f) => f(card, &DiagramFrame { index, source: lines, open }),
-                    None => card,
-                };
-                return holder().child(card);
-            }
+            let err = match crate::mermaid::diagram(lines, &self.s.diagram, self.streaming, open) {
+                Ok(d) => {
+                    let card = d.key("card");
+                    let card = match &self.diagram_frame {
+                        Some(f) => f(card, &DiagramFrame { index, source: lines, open }),
+                        None => card,
+                    };
+                    return holder().child(card);
+                }
+                Err(err) => err,
+            };
             if open && self.streaming && crate::mermaid::may_draw(lines) {
                 return holder();
             }
             // Mermaid source fallback stays unwrapped; wrapping applies to regular code blocks.
-            col().w_full().child(self.code(src, source, map, false).key("source"))
+            let source = col().w_full().child(self.code(src, source, map, false).key("source"));
+            // A complete fence that doesn't draw says why under its source.
+            match err.filter(|_| !open) {
+                Some(e) => self.with_block_error(source, super::super::BlockError::new(e.code(), e.line(), e.limit())),
+                None => source,
+            }
         }
         #[cfg(not(feature = "mermaid"))]
         // Mermaid source fallback stays unwrapped; wrapping applies to regular code blocks.

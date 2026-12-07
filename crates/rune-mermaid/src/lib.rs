@@ -251,7 +251,13 @@ pub fn render_streaming(src: &str, style: &DiagramStyle, hover: Hover, color: Co
 /// [`render_with_hover`] lays it out, so the diagram settles there in one glide, while what's
 /// new since the last build still comes in on its own.
 pub fn render_streamed(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Option<El> {
-    render_inner(src, style, hover, color, Mode::Settled).ok()
+    try_render_streamed(src, style, hover, color).ok()
+}
+
+/// Like [`render_streamed`], returning a [`MermaidError`] explaining why `src` produced no
+/// diagram.
+pub fn try_render_streamed(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Result<El, MermaidError> {
+    render_inner(src, style, hover, color, Mode::Settled)
 }
 
 /// A diagram's title and drawing without its card, for a viewer that frames and scales it

@@ -55,6 +55,40 @@ pub enum MermaidError {
     InternalError,
 }
 
+impl MermaidError {
+    /// A stable code for what tripped, for callers to branch on (never parse the message):
+    /// `mermaid_empty`, `mermaid_unsupported`, `mermaid_item_limit`, `mermaid_depth_limit`,
+    /// `mermaid_layout_limit`, `mermaid_no_items` or `mermaid_internal`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Empty => "mermaid_empty",
+            Self::UnsupportedDiagram { .. } => "mermaid_unsupported",
+            Self::ItemLimitExceeded { .. } => "mermaid_item_limit",
+            Self::DepthLimitExceeded { .. } => "mermaid_depth_limit",
+            Self::LayoutLimitExceeded { .. } => "mermaid_layout_limit",
+            Self::NoItems { .. } => "mermaid_no_items",
+            Self::InternalError => "mermaid_internal",
+        }
+    }
+
+    /// The 1-based source line it failed at, when it knows one: the first statement that
+    /// doesn't read.
+    pub fn line(&self) -> Option<usize> {
+        match self {
+            Self::NoItems { line, .. } => *line,
+            _ => None,
+        }
+    }
+
+    /// The limit it ran into, for the limit errors.
+    pub fn limit(&self) -> Option<usize> {
+        match self {
+            Self::ItemLimitExceeded { limit, .. } | Self::DepthLimitExceeded { limit, .. } => Some(*limit),
+            _ => None,
+        }
+    }
+}
+
 impl fmt::Display for MermaidError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

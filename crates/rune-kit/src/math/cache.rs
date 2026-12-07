@@ -28,7 +28,7 @@ const MAX_ROWS: usize = 4096;
 
 pub(super) enum CacheEntry {
     Pending,
-    Failed,
+    Failed(super::MathFail),
     Ready(RenderedMath),
 }
 

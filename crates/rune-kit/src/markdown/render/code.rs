@@ -440,7 +440,25 @@ impl Renderer<'_> {
                 return holder();
             }
             // Mermaid source fallback stays unwrapped; wrapping applies to regular code blocks.
-            let source = col().w_full().child(self.code(src, source, map, false).key("source"));
+            let card = self.code(src, source, map, false).key("source");
+            // A diagram that can't draw is a code block: the app's code frame (its Copy, its
+            // failure count) wraps it as one, under the language `mermaid`.
+            let card = match self.code_frame.as_ref().and_then(|w| w.frame.as_ref()) {
+                Some(f) => f(card, &CodeFrame {
+                    index,
+                    source: src,
+                    language: Some("mermaid"),
+                    open,
+                    wrapped: false,
+                    digest: None,
+                    font: self.s.code_block,
+                    text_width: self.s.text_width,
+                    inset: self.flow.get().inset,
+                    pad_x: self.s.code_block_pad[0],
+                }),
+                None => card,
+            };
+            let source = col().w_full().child(card);
             // A complete fence that doesn't draw says why under its source.
             match err.filter(|_| !open) {
                 Some(e) => self.with_block_error(source, super::super::BlockError::new(e.code(), e.line(), e.limit())),

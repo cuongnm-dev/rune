@@ -613,10 +613,14 @@ impl Renderer<'_> {
                         crate::math::MathStatus::Ready(rendered) => {
                             let avail = eff_w.map(|w| (w - self.flow.get().inset).max(0.0));
                             let digest = self.settled_math_card_digest(code, ink, avail, rendered.id);
-                            return rune::memo::cached(digest, || {
+                                let view = rune::memo::cached(digest, || {
                                 memo::note_block_build();
                                 crate::math::view(code, &rendered, self.s.wide_fade, avail, self.scroll_wide)
                             });
+                            return match &self.math_frame {
+                                Some(f) => f(view, &MathFrame { index: n, source: code }),
+                                None => view,
+                            };
                         }
                         // Unbalanced braces or environments are why it doesn't read, whatever
                         // the sandbox said, and they say where.
@@ -694,7 +698,30 @@ impl Renderer<'_> {
                     BlockMap::Table { head, rows } => (head.as_slice(), rows.as_slice()),
                     _ => (&[][..], &[][..]),
                 };
-                bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level), bidi::table_dir(t))
+                if self.table_frame.is_none() && self.table_rows.is_none() {
+                    return bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level), bidi::table_dir(t));
+                }
+                // The table's lines of the source, from its cells' source spans.
+                let (lo, hi) = head_maps.iter().chain(row_maps.iter().flatten()).flat_map(|m| m.0.iter()).fold((usize::MAX, 0), |(lo, hi), (s, _)| (lo.min(s.start), hi.max(s.end)));
+                let src = self.src.as_str();
+                let (at, end) = if lo == usize::MAX {
+                    (0, 0)
+                } else {
+                    (src[..lo].rfind('\n').map_or(0, |i| i + 1), src[hi..].find('\n').map_or(src.len(), |i| hi + i))
+                };
+                let shown = self.table_rows.as_ref().and_then(|f| f(at)).map_or(t.rows.len(), |n| n.min(t.rows.len()));
+                let capped;
+                let (drawn, pre_t, row_maps) = if shown < t.rows.len() {
+                    capped = Table { rows: t.rows[..shown].to_vec(), open: false, ..t.clone() };
+                    (&capped, None, &row_maps[..shown.min(row_maps.len())])
+                } else {
+                    (t, pre.and_then(|p| p.table.as_deref()), row_maps)
+                };
+                let card = bidi::directed(self.table(drawn, pre_t, head_maps, row_maps, top_level), bidi::table_dir(t));
+                match &self.table_frame {
+                    Some(f) => f(card, &TableFrame { at, source: src.get(at..end).unwrap_or(""), rows: t.rows.len(), shown, open: t.open }),
+                    None => card,
+                }
             }
             Block::Image { src, alt, title } => self.image(src, alt, title),
             Block::Rule if s.rule.a <= 0.0 => el().w_full().h(0.0),

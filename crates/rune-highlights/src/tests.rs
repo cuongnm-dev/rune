@@ -55,6 +55,36 @@ fn a_stream_matches_one_shot_lexing_in_chunks_of_several_lines() {
 }
 
 #[test]
+fn checkpoints_lex_pieces_as_one_shot_lexes_the_whole_and_resume_from_a_clone() {
+    let mut h = Highlighter::new();
+    for &(name, src) in SOURCES {
+        let whole = h.highlight(lang(name), src);
+        let ends: Vec<usize> = src.match_indices('\n').map(|(i, _)| i + 1).chain([src.len()]).collect();
+        for every in [1, 2, 3] {
+            let mut cp = Checkpoint::start(lang(name));
+            let (mut got, mut at, mut kept) = (Vec::new(), 0, Vec::new());
+            let cuts: Vec<usize> = ends.iter().copied().step_by(every).chain([src.len()]).collect();
+            for end in cuts {
+                if end <= at {
+                    continue;
+                }
+                kept.push((at, end, cp.clone()));
+                got.extend(cp.lex(&src[at..end]).into_iter().map(|(r, t)| (r.start + at..r.end + at, t)));
+                at = end;
+            }
+            assert_eq!(got, whole, "{name}, every {every} lines");
+            // Lexing a piece again from the state kept at its start gives the same tokens.
+            for (at, end, mut cp) in kept {
+                let again: Vec<_> = cp.lex(&src[at..end]).into_iter().map(|(r, t)| (r.start + at..r.end + at, t)).collect();
+                let want: Vec<_> = whole.iter().filter(|(r, _)| r.start < end && r.end > at).cloned().collect();
+                assert_eq!(again, want.into_iter().map(|(r, t)| (r.start.max(at)..r.end.min(end), t)).collect::<Vec<_>>(), "{name} at {at}");
+            }
+        }
+        assert!(Checkpoint::start(lang(name)).wasm.mem.len() <= INPUT);
+    }
+}
+
+#[test]
 fn a_stream_starts_over_on_a_source_that_does_not_continue_its_own() {
     let mut h = Highlighter::new();
     let mut s = Stream::new(lang("rust"));

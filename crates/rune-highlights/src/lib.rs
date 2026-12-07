@@ -292,6 +292,66 @@ impl Stream {
     }
 }
 
+/// The lexers' state at a line end of a source lexed in pieces: each piece is lexed on from the
+/// state the one before it ended in ([`Checkpoint::lex`]), so its tokens are those
+/// [`Highlighter::highlight`] gives for the whole source, and a state kept at a piece's start
+/// lets that piece be lexed again without the lines above it. Holds only what carries over
+/// between calls: the lexers' globals and their memory below [`INPUT`] (see [`trim`]).
+#[derive(Clone)]
+pub struct Checkpoint {
+    lang: Lang,
+    wasm: Wasm,
+    /// Whether a piece was lexed from this state's line yet: the module starts a stream on its
+    /// first piece and carries on after it.
+    at: Begun,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Begun {
+    Start,
+    After,
+}
+
+impl Checkpoint {
+    /// The state before a source's first line.
+    pub fn start(lang: Lang) -> Checkpoint {
+        let mut wasm = Wasm::new();
+        wasm.mem.truncate(INPUT);
+        wasm.mem.shrink_to_fit();
+        Checkpoint { lang, wasm, at: Begun::Start }
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    /// `lines`' tokens, lexed on from this state, which moves to the state after them. `lines`
+    /// ends at a line end, or is the source's last piece. A trap (a bug in the lexers) gives no
+    /// tokens and moves the state back to [`start`](Self::start), so later pieces draw plain
+    /// until the source is lexed again from its first line rather than taking the app down.
+    pub fn lex(&mut self, lines: &str) -> Vec<(Range<usize>, Token)> {
+        if self.lang == Lang::PLAIN || lines.is_empty() {
+            return Vec::new();
+        }
+        let first = self.at == Begun::Start;
+        match catch_unwind(AssertUnwindSafe(|| records(&mut self.wasm, self.lang, lines, Some(first)))) {
+            Ok(r) => {
+                let mut out = Vec::new();
+                push_runs(&mut out, lines, &r, 0);
+                // Above INPUT is the call's own source and records; the state is below it.
+                self.wasm.mem.truncate(INPUT);
+                self.wasm.mem.shrink_to_fit();
+                self.at = Begun::After;
+                out
+            }
+            Err(_) => {
+                *self = Checkpoint::start(self.lang);
+                Vec::new()
+            }
+        }
+    }
+}
+
 /// Gives back the memory past [`KEEP_PAGES`] a large source grew. Above [`INPUT`] the memory
 /// holds only one call's source and records, which the next call writes before it reads, so
 /// the lexers' state (their globals and the first page) carries over.

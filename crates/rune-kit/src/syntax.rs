@@ -171,6 +171,49 @@ pub fn builtin(lang: Option<&str>, code: &str) -> Vec<Highlight> {
     }
 }
 
+/// The built-in lexer's state at a line end of a source coloured in pieces ([`highlight_after`]):
+/// clone it to colour a piece again later without the lines above it. About 64 KiB each.
+#[derive(Clone)]
+pub struct LexState(#[cfg(feature = "syntax")] Option<rune_highlights::Checkpoint>);
+
+impl LexState {
+    /// The state before the first line of a source in `lang` (a fence name, as [`builtin`]).
+    pub fn start(lang: Option<&str>) -> LexState {
+        #[cfg(feature = "syntax")]
+        {
+            LexState(lang.and_then(Lang::from_name).filter(|&l| l != Lang::PLAIN).map(rune_highlights::Checkpoint::start))
+        }
+        #[cfg(not(feature = "syntax"))]
+        {
+            let _ = lang;
+            LexState()
+        }
+    }
+}
+
+/// `lines`' highlights as the built-in highlighter colours them where `state` left off, which
+/// moves on to the state after them: the same highlights [`builtin`] gives those lines inside the
+/// whole source, without lexing what came before. `lines` ends at a line end, or is the
+/// source's last piece; past [`MAX_SOURCE`] bytes in one piece it draws plain, as `builtin` does.
+pub fn highlight_after(state: &mut LexState, lines: &str) -> Vec<Highlight> {
+    #[cfg(feature = "syntax")]
+    {
+        let Some(cp) = state.0.as_mut() else { return Vec::new() };
+        if lines.len() > MAX_SOURCE {
+            *cp = rune_highlights::Checkpoint::start(cp.lang());
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        push_highlights(&mut out, &mut false, &cp.lex(lines));
+        out
+    }
+    #[cfg(not(feature = "syntax"))]
+    {
+        let _ = (state, lines);
+        Vec::new()
+    }
+}
+
 /// Built-in highlights directly as `Rc<[Highlight]>` for an already-bounded `code` slice,
 /// avoiding an intermediate `Vec` copy on streamed blocks.
 fn builtin_rc(lang: Option<&str>, code: &str) -> Rc<[Highlight]> {

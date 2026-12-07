@@ -356,12 +356,12 @@ fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
         #[cfg(feature = "mermaid")]
         diagram_frame_key: _,
         code_frame: _, code_frame_key: _, diff_frame: _, code_wrap: _, code_wrap_key: _,
-        quote_frame: _, link_favicon: _, emoji: _, images: _, on_image: _, missing_image,
+        quote_frame: _, table_frame: _, table_rows: _, table_frame_key, math_frame: _, link_favicon: _, emoji: _, images: _, on_image: _, missing_image,
         trailing_last_line: _, justify, reveal_lines,
     } = *cfg;
     let mut h = PairHasher::new();
     (s, highlights, reveal.to_bits(), *dialect, [*streaming, *tasks_read_only, *selectable, *scroll_wide, *wrap_anywhere, *link_menu, *justify], reveal_lines.map(f32::to_bits), *missing_image,
-        on_link.as_ref().map(|w| w.1), on_link_secondary.as_ref().map(|w| w.1), on_link_hover.as_ref().map(|w| w.1)).hash(&mut h);
+        on_link.as_ref().map(|w| w.1), on_link_secondary.as_ref().map(|w| w.1), on_link_hover.as_ref().map(|w| w.1), table_frame_key).hash(&mut h);
     h.finish128()
 }
 

@@ -233,6 +233,26 @@ impl MarkdownStyle {
         self.prose_center = on;
         self
     }
+    /// How far a top-level table or diagram too wide for the text column may widen past each of
+    /// its sides, centred on it, before it scrolls or shrinks (0 by default: it stays in the
+    /// column). Prose and blocks inside a list or quote stay where they are. Needs
+    /// [`Self::text_width`]; a table also needs [`Markdown::scroll_wide`] and
+    /// [`Self::table_breakout_columns`]. A diagram is drawn to fit the widened column and is as
+    /// wide as its card at full size, so one that fits the text column looks as it did. Not with
+    /// [`Self::prose_center`], which centres and breaks tables out its own way.
+    pub fn breakout(mut self, room: f32) -> Self {
+        self.breakout = if room.is_finite() { room.max(0.0) } else { 0.0 };
+        self
+    }
+    /// A top-level table with at least `n` header columns takes the whole [`Self::breakout`]
+    /// width (the text column plus `room` a side), lays out in it and scrolls past it; one with
+    /// fewer stays in the column. Never by default. The count is fixed once the delimiter row
+    /// parses, so a table holds its width while rows stream in (rejected: deciding from its
+    /// cells' widths, which grow as it streams).
+    pub fn table_breakout_columns(mut self, n: usize) -> Self {
+        self.table_breakout_columns = n.max(1);
+        self
+    }
     /// How far the sides of a code block that scrolls sideways ([`Markdown::scroll_wide`]) fade
     /// out, in points: 12 by default, 0 for a hard edge as a web page's `overflow: auto` clips.
     pub fn wide_fade(mut self, points: f32) -> Self {

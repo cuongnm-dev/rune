@@ -215,6 +215,25 @@ impl MarkdownStyle {
         self.table_bar = Some([thumb, thumb_hover]);
         self
     }
+    /// The [`Self::table_scroll_bar`] shows at rest too, while the table can scroll, so a reader
+    /// sees there is more to the side (off by default).
+    pub fn table_scroll_bar_always(mut self, on: bool) -> Self {
+        self.table_bar_always = on;
+        self
+    }
+    /// A table that scrolls sideways keeps its first column in view on `fill` (the ground under
+    /// the table, so cells passing under it don't show through), as CSS `position: sticky;
+    /// left: 0` on the first cells. `None` (the default): it scrolls with the rest.
+    pub fn table_sticky_first_column(mut self, fill: Option<Color>) -> Self {
+        self.table_sticky = fill;
+        self
+    }
+    /// The widest a column grows from its content, in points, before its cells wrap (as wide as
+    /// its content by default). A word wider than it still keeps its column that wide.
+    pub fn table_max_column(mut self, points: f32) -> Self {
+        self.table_max_column = (points.is_finite() && points > 0.0).then_some(points);
+        self
+    }
     /// A data table on a card, from the kit's tokens: the body rows on a raised `bg_base` card
     /// inset 2 points in a `layer_01` frame that also holds the faint, medium-weight header;
     /// 13-point cells at weight 440 with tabular figures, padded 12 by 10 (the header 12 by 8),
@@ -276,8 +295,44 @@ impl Renderer<'_> {
         }
     }
 
+    /// The width a top-level block wanting `want` points breaks out to ([`MarkdownStyle::breakout`]),
+    /// or `None` when it fits the text column or may not leave it.
+    pub(super) fn breakout_width(&self, want: f32, top_level: bool) -> Option<f32> {
+        let text = self.s.text_width?;
+        (top_level && self.s.breakout > 0.0 && want > text + 0.5).then(|| want.min(text + 2.0 * self.s.breakout))
+    }
+
+    /// The width table `t` breaks out to ([`MarkdownStyle::table_breakout_columns`]).
+    pub(super) fn table_breakout(&self, t: &Table, top_level: bool) -> Option<f32> {
+        let s = &self.s;
+        let centred = s.prose_center && s.prose_width.is_some();
+        let n = t.align.len().max(t.head.len()).max(1);
+        if !self.scroll_wide || centred || n < s.table_breakout_columns { None } else { self.breakout_width(f32::INFINITY, top_level) }
+    }
+
+    /// How far a block `width` wide (from [`Self::breakout_width`]) overhangs each side of the
+    /// text column.
+    pub(super) fn breakout_room(&self, width: Option<f32>) -> f32 {
+        match (width, self.s.text_width) {
+            (Some(w), Some(text)) => ((w - text) / 2.0).max(0.0),
+            _ => 0.0,
+        }
+    }
+
+    /// `e`, `width` wide and centred on the text column it overhangs (negative side margins).
+    pub(super) fn broken_out(&self, e: El, width: Option<f32>) -> El {
+        match (width, self.s.text_width) {
+            (Some(w), Some(text)) => {
+                let m = -(w - text) / 2.0;
+                e.w(w).ml(m).mr(m)
+            }
+            _ => e,
+        }
+    }
+
     pub(super) fn table(&self, t: &Table, pre: Option<&super::memo::PreTable>, head_maps: &[SpanMap], row_maps: &[Vec<SpanMap>], top_level: bool) -> El {
         let s = &self.s;
+        let broken = self.table_breakout(t, top_level);
         // Only a top-level table under a prose measure centres and breaks out; one in a quote or
         // list stays flush at its indent, inside the measure that caps its container.
         let center = top_level && s.prose_center && s.prose_width.is_some();
@@ -309,12 +364,15 @@ impl Renderer<'_> {
             // Centred in a wider column, a table that fits the prose measure keeps that measure so
             // it lines up with the text above and below; one wider than it widens toward the
             // column and breaks out evenly on both sides before it has to scroll.
-            let target = match s.prose_width.filter(|_| center) {
-                Some(pw) => (total + 2.0 * inset).clamp(pw.min(text), text),
-                None => text,
+            // Broken out, it fills its widened box, so its edges sit where the column count put
+            // them rather than where its content has got to.
+            let target = match (broken, s.prose_width.filter(|_| center)) {
+                (Some(b), _) => b,
+                (None, Some(pw)) => (total + 2.0 * inset).clamp(pw.min(text), text),
+                (None, None) => text,
             };
             let avail = (target - 2.0 * inset).max(0.0);
-            let widths = auto_layout(&cols.natural, &cols.fit, avail, s.table_full_width, s.table_shrink);
+            let widths = auto_layout(&cols.natural, &cols.fit, avail, s.table_full_width || broken.is_some(), s.table_shrink);
             let over = widths.iter().sum::<f32>() > avail + 0.5;
             (widths, over)
         });
@@ -328,9 +386,11 @@ impl Renderer<'_> {
         if stationary_body {
             decor = decor.padding(inset);
         }
-        if !s.table_full_width {
+        if !s.table_full_width && broken.is_none() {
             frame = frame.max_w(total + 2.0 * inset);
         }
+        // The first column holds still only while the rest can scroll under it.
+        let sticky = s.table_sticky.filter(|_| fixed.as_ref().is_some_and(|f| f.1));
         if let Some(fill) = fill {
             match fixed {
                 Some(_) => decor = decor.radius(rad).fill(fill),
@@ -351,11 +411,11 @@ impl Renderer<'_> {
         let head_font = self.head_font();
         let body_font = self.body_font();
         let head_pad = self.head_pad();
-        let build_head = || self.table_row(&t.head, head_maps, t, &cols, widths, head_font, s.table_head_text, head_pad, "columnheader").key("th");
+        let build_head = || self.table_row(&t.head, head_maps, t, &cols, widths, head_font, s.table_head_text, head_pad, "columnheader", sticky).key("th");
         let rule = |key: String| el().key(key).w_full().h(0.5).fill(s.table_rule).a11y_hidden();
         let row_at = |i: usize, cells: &[Inline]| {
             let rmap = row_maps.get(i).map_or(&[][..], Vec::as_slice);
-            let r = self.table_row(cells, rmap, t, &cols, widths, body_font, s.text, s.table_pad, "cell").key(format!("r{i}"));
+            let r = self.table_row(cells, rmap, t, &cols, widths, body_font, s.text, s.table_pad, "cell", sticky).key(format!("r{i}"));
             match s.table_row_hover {
                 Some(c) => {
                     let r = r.hover(c);
@@ -383,7 +443,7 @@ impl Renderer<'_> {
             let r = if round { (rad - inset).max(0.0) } else { 0.0 };
             let clip_head = round && !stationary_body;
             let live_cols = self.streaming && t.open;
-            let head_extra = hash_of((1u8, clip_head, r.to_bits(), live_cols));
+            let head_extra = hash_of((1u8, clip_head, r.to_bits(), live_cols, sticky));
             let style_head = |h: El| if clip_head { h.clip_corners([r, r, 0.0, 0.0]) } else { h.clip_soft(0.0) };
             let head = self.memoized_table_row(
                 true,
@@ -404,7 +464,7 @@ impl Renderer<'_> {
                     let rmap = row_maps.get(i).map_or(&[][..], Vec::as_slice);
                     let rpre = pre.and_then(|p| p.rows.get(i));
                     let rkey = format!("r{i}");
-                    let extra = hash_of((2u8, bordered, live_cols));
+                    let extra = hash_of((2u8, bordered, live_cols, sticky));
                     let style_row = |row: El| if bordered { row.border_sides([0.0, 0.0, 0.5, 0.0], s.table_rule).border_layout() } else { row };
                     let row = self.memoized_table_row(
                         settled,
@@ -448,7 +508,7 @@ impl Renderer<'_> {
             let r = (rad - inset).max(0.0);
             let b = if t.rows.is_empty() { r } else { 0.0 };
             let live_cols = self.streaming && t.open;
-            let head_extra = hash_of((3u8, ring.is_some(), r.to_bits(), b.to_bits(), live_cols));
+            let head_extra = hash_of((3u8, ring.is_some(), r.to_bits(), b.to_bits(), live_cols, sticky));
             let style_head = |h: El| {
                 let h = h.fill(s.table_head_fill);
                 if ring.is_some() { h.clip_corners([r, r, b, b]) } else { h }
@@ -468,7 +528,7 @@ impl Renderer<'_> {
                 let rpre = pre.and_then(|p| p.rows.get(i));
                 let rkey = format!("r{i}");
                 let round_bottom = ring.is_some() && s.table_row_hover.is_some() && i + 1 == t.rows.len();
-                let extra = if round_bottom { hash_of((4u8, true, r.to_bits(), live_cols)) } else { hash_of((4u8, false, live_cols)) };
+                let extra = if round_bottom { hash_of((4u8, true, r.to_bits(), live_cols, sticky)) } else { hash_of((4u8, false, live_cols, sticky)) };
                 let style_row = |row: El| if round_bottom { row.clip_corners([0.0, 0.0, r, r]) } else { row };
                 let row = self.memoized_table_row(
                     settled,
@@ -537,11 +597,12 @@ impl Renderer<'_> {
         let viewport = viewport.child(rows);
         let Some([thumb, hover]) = self.s.table_bar.filter(|_| over) else { return decor.child(viewport) };
         let bar = crate::ScrollBarStyle::table_overlay(thumb, hover).horizontal();
+        let bar = if self.s.table_bar_always { bar.always_visible() } else { bar };
         decor.child(crate::ScrollBar::scroll_bar_styled(viewport, bar))
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn table_row(&self, cells: &[Inline], maps: &[SpanMap], t: &Table, cols: &Columns, widths: Option<&[f32]>, font: TextStyle, color: Color, [pad_x, pad_y]: [f32; 2], cell_role: &'static str) -> El {
+    fn table_row(&self, cells: &[Inline], maps: &[SpanMap], t: &Table, cols: &Columns, widths: Option<&[f32]>, font: TextStyle, color: Color, [pad_x, pad_y]: [f32; 2], cell_role: &'static str, sticky: Option<Color>) -> El {
         let empty = Inline::default();
         let total: f32 = cols.natural.iter().sum();
         let mut r = row().role("row").w_full();
@@ -598,6 +659,9 @@ impl Renderer<'_> {
                 .clip_soft(0.0);
             if live_cols {
                 cell = cell.animate_layout().animated_changes().frame_motion(col_spring);
+            }
+            if let Some(fill) = sticky.filter(|_| j == 0) {
+                cell = cell.sticky_left(0.0).fill(fill);
             }
             let cell = cell.child(self.select_inline_resolved(content, &resolved, maps.get(j)));
             let col_rule = self.s.table_col_rule.filter(|_| j > 0);

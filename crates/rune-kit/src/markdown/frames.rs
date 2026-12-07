@@ -29,6 +29,9 @@ pub struct TableFrame<'a> {
     pub shown: usize,
     /// The table is still arriving.
     pub open: bool,
+    /// How far it overhangs each side of the text column ([`crate::MarkdownStyle::breakout`]);
+    /// 0 when it stays in it. The frame is placed at the widened width.
+    pub room: f32,
 }
 
 /// A rendered display equation [`Markdown::math_frame`] is wrapping. One that fails to render

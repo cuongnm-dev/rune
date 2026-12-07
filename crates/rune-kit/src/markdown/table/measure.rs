@@ -153,6 +153,7 @@ impl Renderer<'_> {
             self.s.table_pad.map(f32::to_bits),
             self.head_pad().map(f32::to_bits),
             self.s.table_flush_left,
+            self.s.table_max_column.map(f32::to_bits),
         )
             .hash(&mut kh);
         let key = kh.finish128();
@@ -200,6 +201,10 @@ impl Renderer<'_> {
                 }
             }
             let min = fit.iter().map(|w| w.min(cap)).collect::<Vec<_>>();
+            // Past `table_max_column` a column's cells wrap, though never inside a word.
+            if let Some(max) = self.s.table_max_column {
+                natural.iter_mut().zip(&fit).for_each(|(n, f)| *n = n.min(max).max(*f));
+            }
             (natural, min, fit)
         };
         let (head_natural, head_min, head_fit) = fold_rows(&[(head_rkey, t.head.as_slice())], head);

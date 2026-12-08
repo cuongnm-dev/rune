@@ -131,7 +131,9 @@ impl ButtonSkin {
             state == State::Focus && interactive,
         );
         let mut e = k.elevate(k.surface_state(e, state, self.fill, self.hover, self.pressed, interactive), &self.shadows);
-        if let Some([top, bottom]) = self.sheen {
+        // The top-lit sheen is the bevel's other half: a kit whose primary has no drop (its
+        // `elevation.button_contrast` cleared, a flat design system) draws no sheen either.
+        if let Some([top, bottom]) = self.sheen.filter(|_| !self.shadows.is_empty()) {
             e = e.gradient(top, bottom);
         }
         if let Some((w, c)) = self.ring {

@@ -183,7 +183,8 @@ impl RuntimeCore {
             // Loops and reveals run on the node's clock (`El::time_scale`).
             let base_own = own;
             let track = self.motion.loop_track(n.id);
-            let lnow = if track.is_some() { self.scene.store().node_time(n.id) } else { self.t };
+            let has_loop = track.is_some();
+            let lnow = if has_loop { self.scene.store().node_time(n.id) } else { self.t };
             let loop_value = track.map(|l| l.sample_at(lnow, self.clock, self.reduced_motion));
             if fades(n.looping.as_deref().copied()) && let Some(v) = loop_value {
                 own *= v;
@@ -662,13 +663,15 @@ impl RuntimeCore {
             };
             // A loop at its brightest under one 8-bit step can't be seen: let it sleep.
             let loop_vis = match node_turn {
-                None => home[2] > clip[0].max(vp[0] - filter_margin) && home[0] < clip[2].min(vp[2] + filter_margin)
+                None => clip[2] > clip[0] && clip[3] > clip[1]
+                    && home[2] > clip[0].max(vp[0] - filter_margin) && home[0] < clip[2].min(vp[2] + filter_margin)
                     && home[3] > clip[1].max(vp[1] - filter_margin) && home[1] < clip[3].min(vp[3] + filter_margin),
                 Some(t) => {
                     let lc = if direct_shape_turn.is_some() { NO_CLIP } else { intersect(pinh.clip, clip) };
                     let sh = t.bbox(home);
                     let oc = t.outer_clip;
-                    home[2] > lc[0] - filter_margin && home[0] < lc[2] + filter_margin
+                    lc[2] > lc[0] && lc[3] > lc[1] && oc[2] > oc[0] && oc[3] > oc[1]
+                        && home[2] > lc[0] - filter_margin && home[0] < lc[2] + filter_margin
                         && home[3] > lc[1] - filter_margin && home[1] < lc[3] + filter_margin
                         && sh[2] > oc[0].max(vp[0] - filter_margin) && sh[0] < oc[2].min(vp[2] + filter_margin)
                         && sh[3] > oc[1].max(vp[1] - filter_margin) && sh[1] < oc[3].min(vp[3] + filter_margin)
@@ -735,6 +738,8 @@ impl RuntimeCore {
                 visible
             };
             let painted = !skip_paint && effective_opacity > 0.001 && o > 0.001 && paint_visible;
+            let loop_drawn = has_loop && (((visible || loop_vis) && (base_opacity >= 1.0 / 255.0 || painted)) || in_cache || self.paint.keep.cycles.open_slide_owns(i));
+            if loop_drawn { self.paint.keep.cycles.note_drawn_loop(i); }
             debug_assert!(!pinh.anchor_hidden(), "anchored overlay {:?} reached paint without a resolved anchor", n.path);
             // Unpulled out of sight, a video still counts, so a scroll across a clip edge doesn't commit.
             if !painted && let Some((surface, _)) = &n.vis.surface { video_signature = crate::video::fold_unpulled(video_signature, surface); }
@@ -782,6 +787,7 @@ impl RuntimeCore {
                 hit_press_off, press_off_by, anchor, anchor_to, blur, m, visible, isolate,
                 in_cache, open_cache, skip_paint, is_flight, raised, own_scale_moving,
                 scale_motion, cover, own_turn, node_turn, turn_index, growth_bottom,
+                loop_drawn,
             });
         }
         self.finish_paint_frame(layers, active_cache, glyph_count, video_signature, ambient)

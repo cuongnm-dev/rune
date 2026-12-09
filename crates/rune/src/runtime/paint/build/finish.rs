@@ -92,6 +92,7 @@ pub(super) struct NodeFinish<'a> {
     pub(super) node_turn: Option<Turn>,
     pub(super) turn_index: u32,
     pub(super) growth_bottom: Option<f32>,
+    pub(super) loop_drawn: bool,
 }
 
 impl RuntimeCore {
@@ -224,7 +225,7 @@ impl RuntimeCore {
             group, hover_owner, group_hidden, pressed, press_to, press_k, press_anchor,
             hit_press_off, press_off_by, anchor, anchor_to, blur, m, visible, isolate, in_cache,
             open_cache, skip_paint, is_flight, raised, own_scale_moving, scale_motion, cover,
-            own_turn, node_turn, turn_index, growth_bottom,
+            own_turn, node_turn, turn_index, growth_bottom, loop_drawn,
         } = d;
             let eff_brightness = {
                 let n = &self.tree.nodes[i];
@@ -298,8 +299,10 @@ impl RuntimeCore {
                 clip = intersect(rs, clip);
                 let (own, origin) = self.scroll_edge_fade(i, f, rs, sc * s, p.rect.edges()[3]);
                 inherit_fade(&mut fade, &mut fade_origin, origin, own);
-                let root_inh = self.root_inh();
-                self.paint.note_slide(&self.tree.nodes, &self.motion, &self.scene, self.instances.len(), s, self.viewport, self.reduced_motion, root_inh, i, outer, rect_pt, rs, (if unscaled { 1.0 } else { sc }, sc));
+                if loop_drawn {
+                    let root_inh = self.root_inh();
+                    self.paint.note_slide(&self.tree.nodes, &self.motion, &self.scene, self.instances.len(), s, self.viewport, self.reduced_motion, root_inh, i, outer, rect_pt, rs, (if unscaled { 1.0 } else { sc }, sc));
+                }
             } else if n.collapsing {
                 clip = intersect(r, clip);
             }

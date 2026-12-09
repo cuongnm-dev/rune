@@ -15,6 +15,9 @@ pub(in crate::runtime) struct CyclePaint {
     /// only the slots can differ.
     paint: u64,
     generation: u64,
+    /// Loops in `MotionState::loops` that paint reached in view (or painted into a layer/cache),
+    /// which `loop_step` must account for; loops culled out of view are omitted.
+    drawn_loops: Vec<usize>,
     slots: Vec<Slot>,
     rotations: Vec<RotationSlot>,
     pub(super) slides: Vec<super::slide::Slide>,
@@ -312,9 +315,20 @@ pub(in crate::runtime) struct IconSlot {
 }
 
 impl CyclePaint {
+    #[inline]
+    pub(in crate::runtime::paint) fn note_drawn_loop(&mut self, node: usize) {
+        self.drawn_loops.push(node);
+    }
+
+    #[inline]
+    pub(in crate::runtime::paint) fn open_slide_owns(&self, node: usize) -> bool {
+        self.open.is_some_and(|k| self.slides[k].window == node || self.slides[k].counter == node)
+    }
+
     pub(in crate::runtime) fn begin(&mut self, generation: u64) {
         self.paint += 1;
         self.generation = generation;
+        self.drawn_loops.clear();
         self.slots.clear();
         self.rotations.clear();
         self.slides.clear();
@@ -761,7 +775,7 @@ impl RuntimeCore {
         let wall = self.now_clock();
         let keep = &self.paint.keep.cycles;
         if wall < due || keep.mixed || !keep.icons.is_empty() || keep.generation != self.commit.commits || keep.slots.is_empty()
-            || keep.slots.len() != self.motion.loops_len() || self.reduced_motion || self.time_scale <= 0.0
+            || keep.slots.len() != keep.drawn_loops.len() || self.reduced_motion || self.time_scale <= 0.0
             || !self.live_visible() || !self.rests_except_loop() || self.tracing()
             || self.scene.store().running()
             || self.poll_wake_deadline().is_some_and(|d| d <= wall)
@@ -809,16 +823,19 @@ impl RuntimeCore {
         let wall = if virtual_check { self.clock + dt } else { self.now_clock() };
         let keep = &self.paint.keep.cycles;
         let loops = keep.slots.len() + keep.rotations.len() + 2 * keep.slides.len();
+        let drawn_loops = keep.drawn_loops.len();
         let has_icons = !keep.icons.is_empty();
-        let has_loops = !self.motion.loops_is_empty();
+        let has_loops = drawn_loops > 0;
         let max_dt = if !self.animating && keep.slides.is_empty() && let Some(step) = self.ambient {
             f64::from(step) + crate::frame::clock::MAX_GAP
         } else {
             crate::frame::clock::MAX_GAP
         };
-        let why = if !has_loops && !has_icons { "no loop" }
-            else if loops != self.motion.loops_len() { self.loop_refusal() }
-            else if keep.mixed || keep.generation != self.commit.commits { "other motion or a commit" }
+        debug_assert!(keep.generation != self.commit.commits || loops <= drawn_loops);
+        let why = if keep.generation != self.commit.commits { "other motion or a commit" }
+            else if !has_loops && !has_icons { "no loop" }
+            else if loops != drawn_loops { self.loop_refusal() }
+            else if keep.mixed { "other motion or a commit" }
             else if (self.wall_start.is_none() && !virtual_check) || self.reduced_motion || self.time_scale <= 0.0 || !self.live_visible() || self.tracing() { "not live" }
             else if !dt.is_finite() || dt < 0.0 || ((self.animating || !has_icons) && dt > max_dt) { "late" }
             else if self.poll_wake_deadline().is_some_and(|d| d <= wall) { "timer due" }
@@ -890,8 +907,7 @@ impl RuntimeCore {
     fn loop_refusal(&self) -> &'static str {
         let c = &self.paint.keep.cycles;
         if let Some(why) = c.missed { return why; }
-        for id in self.motion.loop_ids() {
-            let Some(&i) = self.tree.node_index.get(&id) else { continue };
+        for &i in &c.drawn_loops {
             if c.slots.iter().any(|s| s.node == i)
                 || c.rotations.iter().any(|s| s.node == i)
                 || c.slides.iter().any(|s| s.window == i || s.counter == i)
@@ -903,20 +919,20 @@ impl RuntimeCore {
                 Some(rune_motion::LoopKind::OpacityCycle(_)) => {
                     let inh = self.paint.inh_scratch.get(i).copied().unwrap_or_default();
                     let parent = n.parent.map_or_else(|| self.root_inh(), |p| self.paint.inh_scratch[p]);
-                    return if !self.paint.seen.get(i).copied().unwrap_or(false) { "a cycle out of sight" }
+                    return if inh.in_cache() || inh.skip_paint() || inh.turn != 0 || self.paint.inh_cold_of(&inh).blur != 0.0
+                            || parent.in_cache() || parent.skip_paint() || parent.turn != 0 { "a cycle in a layer" }
+                        else if !self.paint.seen.get(i).copied().unwrap_or(false) { "a cycle out of sight" }
                         else if !n.a11y.hidden { "a cycle screen readers see" }
                         else if n.vis.layer_opacity != 1.0 || n.vis.paint_alpha != 1.0 { "a cycle that fades itself" }
-                        else if inh.in_cache() || inh.skip_paint() || inh.turn != 0 || self.paint.inh_cold_of(&inh).blur != 0.0
-                            || parent.in_cache() || parent.skip_paint() || parent.turn != 0 { "a cycle in a layer" }
                         else if n.handlers.get().is_some() || n.focus.get().is_some() || n.vis_flags.hit() { "a cycle that takes input" }
                         else { "a cycle paint didn't record" };
                 }
                 Some(rune_motion::LoopKind::Rotation | rune_motion::LoopKind::RotationPaced { .. }) => {
                     let inh = self.paint.inh_scratch.get(i).copied().unwrap_or_default();
                     let parent = n.parent.map_or_else(|| self.root_inh(), |p| self.paint.inh_scratch[p]);
-                    return if !self.paint.seen.get(i).copied().unwrap_or(false) { "a rotation out of sight" }
+                    return if inh.in_cache() || inh.skip_paint() || inh.turn != 0 || parent.in_cache() || parent.skip_paint() || parent.turn != 0 { "a rotation in a layer" }
+                        else if !self.paint.seen.get(i).copied().unwrap_or(false) { "a rotation out of sight" }
                         else if self.tree.nodes.get(i + 1).is_some_and(|m| m.parent == Some(i)) { "a rotation with children" }
-                        else if inh.in_cache() || inh.skip_paint() || inh.turn != 0 || parent.in_cache() || parent.skip_paint() || parent.turn != 0 { "a rotation in a layer" }
                         else if n.handlers.get().is_some() || n.focus.get().is_some() || n.vis_flags.hit() { "a rotation that takes input" }
                         else if n.vis.icon.is_none() { "a rotation without an icon" }
                         else { "a rotation paint didn't record" };

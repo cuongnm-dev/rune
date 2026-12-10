@@ -831,3 +831,24 @@ fn decorations_boxes_and_hit_testing_follow_shifted_baselines() {
     assert!(r0[1].2 < r0[0].2, "line 0 superscript raised: {r0:?}");
     assert!(r1[1].2 > r1[0].2, "line 1 subscript lowered: {r1:?}");
 }
+
+/// A mono run no larger than the paragraph (inline code) adds no leading of its own, so a 14/22 line
+/// stays 22 at every scale with its baseline in place; with the paragraph's leading ratio a 13 pt run
+/// sat 0.43 px below the strut at scale 1 and grew the line to 22.43.
+#[test]
+fn smaller_sized_span_keeps_line_height() {
+    let mut ts = TextSystem::new(&[INTER, PLEX], ("Inter", "IBM Plex Mono"));
+    let style = TextStyle::new(14.0, 400.0).lh(22.0);
+    let text = "see code here
+next line";
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let plain = ts.layout_rich(text, &[], style, scale, None);
+        for size in [12.0, 13.0, 14.0] {
+            let coded = ts.layout_rich(text, &[Span::new(4, 8).mono().size(size)], style, scale, None);
+            let (line, base) = (coded.get(0).unwrap(), plain.get(0).unwrap());
+            let (line, base) = (line.metrics(), base.metrics());
+            assert_eq!((line.line_height, line.baseline), (22.0 * scale, base.baseline), "{size} pt at {scale}x");
+            assert_eq!(coded.height(), plain.height(), "{size} pt at {scale}x");
+        }
+    }
+}

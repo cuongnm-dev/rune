@@ -555,9 +555,21 @@ impl TextSystem {
                 }
                 if let Some(sz) = s.size {
                     b.push(StyleProperty::FontSize(sz), r.clone());
-                    // CSS's unitless line-height: a span of its own size (inline code, a smaller run) keeps the
-                    // paragraph's leading ratio, so its box fits inside the line instead of growing it
-                    b.push(LineHeight::FontSizeRelative(style.line_px() / style.size), r.clone());
+                    // CSS 2 §10.8.1: each inline box adds its own half-leading around its content area, and
+                    // parley rounds that content and floors the leading above it per box. A run no larger than
+                    // the paragraph (inline code) given the paragraph's leading ratio, as a unitless CSS
+                    // line-height does, can then poke 0.43 px below a 14/22 line's strut and grow it. Its box
+                    // is its content area instead (`line-height: normal`, no leading: the usual `code`
+                    // reset), so it grows the line only where its glyphs don't fit. A larger run keeps the
+                    // paragraph's ratio.
+                    b.push(
+                        if sz <= style.size {
+                            LineHeight::MetricsRelative(1.0)
+                        } else {
+                            LineHeight::FontSizeRelative(style.line_px() / style.size)
+                        },
+                        r.clone(),
+                    );
                 }
                 let resized = s.size.is_some() && style.optical_size == OpticalSize::Auto;
                 if resized || span_axes[i] != base_axes {

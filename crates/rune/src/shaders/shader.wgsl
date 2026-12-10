@@ -248,6 +248,15 @@ fn srgb_encode(x: vec3<f32>) -> vec3<f32> {
     return select(1.055 * pow(v, vec3<f32>(1.0 / 2.4)) - 0.055, v * 12.92, v <= vec3<f32>(0.0031308));
 }
 
+// Triangular (TPDF) noise in (-1, 1) at pixel `p`: the sum of two interleaved-gradient-noise
+// samples (Jimenez 2014, as in rune-light's composite), stable per pixel so it never crawls.
+// Rejected: a blue-noise texture (a binding and an asset for no visible gain at one LSB).
+fn tpdf(p: vec2<f32>) -> f32 {
+    let ign = fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+    let q = p + vec2<f32>(47.0, 17.0);
+    return ign + fract(52.9829189 * fract(dot(q, vec2<f32>(0.06711056, 0.00583715)))) - 1.0;
+}
+
 // CSS Color 4 linear Display P3 -> extended linear sRGB (D65; shared blue primary).
 fn p3_to_srgb_linear(c: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(
@@ -527,6 +536,15 @@ fn fs(i: Out) -> @location(0) vec4<f32> {
             } else {
                 let u = select(clamp((t - t0) / (t1 - t0), 0.0, 1.0), select(0.0, 1.0, t >= t0), t1 <= t0 + 1e-6);
                 col = mix(i.fill, i.border, u) * cov;
+                // A faint ramp spans a few 8-bit levels over hundreds of pixels and bands into
+                // rings; Skia (Chrome, the CSS this ports) dithers gradients for the same reason.
+                // Shift the premultiplied source by TPDF noise of one LSB: blending is linear in
+                // the source, so the shift reaches the stored pixel and decorrelates its rounding.
+                // Only on sRGB-encoded targets, where one LSB is a constant step; a linear target's
+                // step depends on the destination this pass can't read, so it stays undithered.
+                if (g.flags.x > 0.5 && col.a > 0.0) {
+                    col = vec4<f32>(col.rgb + tpdf(screen) / 255.0, col.a);
+                }
             }
         } else if (kind > 9.5) {
             // Dashed border: kind 0's ring, colour running from `fill` (top) to `border`

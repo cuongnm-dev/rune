@@ -21,11 +21,10 @@ use crate::render::{INSTANCE_WORDS, Instance, Kind};
 
 /// Above this share of the window, a frame draws all of it.
 const MOST: f32 = 0.6;
-/// Past this many instances the new list has that the old doesn't, a frame draws all of it without
-/// looking for where they are: a scroll moves every row, and checking the order of thousands of
-/// instances and bounding them only to find they cover the window costs a list's frame hundreds of
-/// microseconds. A typed glyph, a streamed line or a hover changes far fewer.
+/// Above this count, bound the changed span rather than matching individual instances.
 const MANY: usize = 256;
+/// Limit the bounds walk for dense changes so a large scrolled list can still draw whole cheaply.
+const MAX_DENSE_SPAN: usize = MANY * 16;
 /// Rectangles a change is gathered into, at most.
 pub(super) const RECTS: usize = crate::render::MAX_RECTS;
 
@@ -477,7 +476,9 @@ fn changed(old_full: &[Instance], new_full: &[Instance], size: (u32, u32), s: &m
         let count = &mut s.counts.entry(*h).or_insert((0, old.len() + i)).0;
         *count -= 1;
         if *count < 0 { added += 1; }
-        if added > MANY { return Area::Many; }
+        if added > MANY {
+            return if legacy_many_damage() { Area::Many } else { dense_span(old, new, size) };
+        }
     }
     // The instances both lists have, in order: drawn in another order, anything may have changed.
     let counts = &s.counts;
@@ -551,6 +552,44 @@ fn changed(old_full: &[Instance], new_full: &[Instance], size: (u32, u32), s: &m
     let mut rects = Vec::new();
     for r in s.each.iter().copied() { add(&mut rects, r); }
     Area::Rects(rects)
+}
+
+/// Bound both versions of the changed paint span (the old area must also be cleared), as in DXGI
+/// dirty-rectangle tracking. The common prefix and suffix can be left in the retained frame only
+/// if their group membership stays the same. A span with crossed group boundaries can draw whole.
+fn dense_span(old: &[Instance], new: &[Instance], size: (u32, u32)) -> Area {
+    if old.len() + new.len() > MAX_DENSE_SPAN { return Area::Many; }
+    let limit = MOST * (u64::from(size.0) * u64::from(size.1)) as f32;
+    let mut union = None;
+    for span in [old, new] {
+        let mut depth = 0usize;
+        for inst in span {
+            match inst.kind() {
+                Some(Kind::Layer) => depth += 1,
+                Some(Kind::LayerEnd) if depth == 0 => return Area::Many,
+                Some(Kind::LayerEnd) => depth -= 1,
+                _ => {}
+            }
+            if let Some(rect) = bounds(inst, size) {
+                let merged = union.map_or(rect, |previous| join(previous, rect));
+                if area(merged) as f32 > limit { return Area::Many; }
+                union = Some(merged);
+            }
+        }
+        if depth != 0 { return Area::Many; }
+    }
+    Area::Rects(union.into_iter().collect())
+}
+
+/// Select the previous count-only fallback for paired runs of the same frame-profile binary.
+fn legacy_many_damage() -> bool {
+    #[cfg(feature = "frame-profile")]
+    {
+        static LEGACY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *LEGACY.get_or_init(|| std::env::var_os("RUNE_LEGACY_MANY_DAMAGE").is_some_and(|v| v == "1"))
+    }
+    #[cfg(not(feature = "frame-profile"))]
+    { false }
 }
 
 fn step_layer_stack(inst: &Instance, h: u64, base_depth: &mut i32, stack: &mut Vec<u64>) {

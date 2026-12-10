@@ -147,6 +147,42 @@ fn changed_order_check_handles_inserts_deletes_duplicates_and_reorders() {
 }
 
 #[test]
+fn dense_local_motion_redraws_both_positions() {
+    let size = (800, 600);
+    let r = |x: f32, y: f32| Instance {
+        rect: [x, y, 20.0, 20.0],
+        fill: [1.0; 4],
+        params: [0.0, KIND_RECT, 0.0, 1.0],
+        clip: NO_CLIP,
+        ..Instance::zeroed()
+    };
+    let background = r(760.0, 560.0);
+    let count = MANY + 1;
+    let frame = |moved| {
+        let mut items = vec![background];
+        items.extend((0..count).map(|i| r(moved + (i % 8) as f32, 40.0 + (i / 8) as f32)));
+        items.push(background);
+        items
+    };
+    let old = frame(10.0);
+    let moved = frame(60.0);
+    let mut scratch = Scratch::default();
+    let first = bounds(&r(10.0, 40.0), size).unwrap();
+    let last = bounds(&r(67.0, 72.0), size).unwrap();
+    assert_eq!(changed(&old, &moved, size, &mut scratch), Area::Rects(vec![join(first, last)]));
+
+    let spread = [
+        vec![r(0.0, 0.0); count / 2],
+        vec![r(780.0, 580.0); count / 2 + 1],
+    ].concat();
+    assert_eq!(changed(&old, &spread, size, &mut scratch), Area::Many);
+
+    let mut opened = moved;
+    opened.insert(1, Instance::begin_layer([10.0, 10.0, 80.0, 80.0], NO_CLIP, LayerSpec::default()));
+    assert_eq!(changed(&old, &opened, size, &mut scratch), Area::Many);
+}
+
+#[test]
 fn glyph_atlas_changes_force_full_redraw_without_breaking_partial_updates() {
     let size = (400, 200);
     let clear = [0.0, 0.0, 0.0, 1.0];

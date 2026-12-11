@@ -147,6 +147,16 @@ impl Tx {
         self.cold_mut().keys.push(ev);
     }
 
+    /// Ask of the element keyed `key` what an assistive client would, once this handler is
+    /// done: `Click` presses it, `Focus` focuses it, `SetValue` with a value fills a text field.
+    /// It runs at the next frame through the handlers pointer and keyboard input reach, as
+    /// [`Runtime::accessibility_action`](crate::Runtime::accessibility_action) does, for an app
+    /// that drives itself from a handler (an agent working the app). Nothing happens when no
+    /// element keyed so supports `action`. Requests made in one handler run in order.
+    pub fn accessibility_action(&mut self, key: impl Into<String>, action: accesskit::Action, data: Option<accesskit::ActionData>) {
+        self.cold_mut().assists.push((key.into(), action, data));
+    }
+
     /// Set this window's title after this handler, in its title bar and the Window menu. The
     /// window starts with `AppSpec`'s title and keeps the last one set when it's closed and
     /// opened again. Headless `--tree` output shows it as `"title"`. An overlay has no title.

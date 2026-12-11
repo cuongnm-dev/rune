@@ -181,6 +181,8 @@ tx_cold_fields! {
             superseded_copy_images: Vec<CopyImageCallback>,
             /// `Tx::send_key`, in order.
             keys: Vec<crate::KeyEvent>,
+            /// `Tx::accessibility_action`, in order: (key, action, data).
+            assists: Vec<(String, accesskit::Action, Option<accesskit::ActionData>)>,
             playground: Vec<crate::playground::Request>,
             open_urls: Vec<crate::open_url::Link>,
             /// `Tx::haptic`, in order.

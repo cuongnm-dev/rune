@@ -873,3 +873,30 @@ fn scroll_actions_match_the_axes_a_viewport_can_actually_scroll() {
     rt.frame(2.0 / 60.0);
     assert!(rt.scroll.scrolls[&id].x.offset > 0.0, "ScrollRight reveals the right of the strip");
 }
+
+
+struct Agent {
+    presses: u32,
+    field: TextEdit,
+}
+
+fn agent_view(s: &Agent, _: &mut Cx<Agent>) -> El {
+    col().size(200.0, 80.0).child(el().key("go").role("button").label("Go").size(80.0, 24.0).on_press(|s: &mut Agent| s.presses += 1)).child(
+        text_input(&s.field, crate::tok::type_::BODY).key("name").single_line().w(160.0).on_edit(|s: &mut Agent| &mut s.field),
+    )
+}
+
+#[test]
+fn tx_accessibility_action_presses_and_fills_from_a_handler() {
+    let mut rt = Runtime::new(Agent { presses: 0, field: TextEdit::default() }, agent_view, (200.0, 80.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|_, tx| {
+        tx.accessibility_action("go", Ak::Click, None);
+        tx.accessibility_action("name", Ak::SetValue, Some(ActionData::Value("Ada".into())));
+        tx.accessibility_action("missing", Ak::Click, None);
+    });
+    rt.frame(1.0 / 60.0);
+    rt.frame(2.0 / 60.0);
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.state.field.text, "Ada");
+}

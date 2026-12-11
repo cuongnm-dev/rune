@@ -93,6 +93,9 @@ impl RuntimeCore {
             self.kbd.focus.step(focus_machine::FocusEvent::Dropped);
             self.kbd.focus.step(focus_machine::FocusEvent::Settled);
         }
+        for (key, action, data) in tx.take_cold(|cold| &mut cold.assists) {
+            self.commit.dirty |= self.accessibility_action(&key, action, data);
+        }
         if let Some((key, ring, ask)) = tx.take_cold(|cold| &mut cold.focus_to) {
             self.kbd.focus_request = Some(focus_machine::FocusRequest::Focus(key, ring, ask));
             self.commit.dirty = true;

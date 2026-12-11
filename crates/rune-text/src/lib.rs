@@ -77,6 +77,7 @@ pub use fonts::collate::compare_names;
 pub use fonts::face_weights;
 pub use fonts::face_weights::FaceWeights;
 pub use fonts::face_weights::set_face_weights;
+pub use fonts::weight_shift::{set_weight_shift, shifted as shifted_style, shifted_spans, weight_shift};
 pub use fonts::fallback::is_pictographic;
 #[doc(hidden)]
 pub use fonts::families::choose_emoji_family;

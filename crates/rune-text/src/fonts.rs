@@ -9,6 +9,7 @@ pub(crate) mod fallback;
 pub(crate) mod families;
 #[doc(hidden)]
 pub mod full_faces;
+pub mod weight_shift;
 pub(crate) mod hidden_axes;
 pub(crate) mod language;
 #[cfg(target_arch = "wasm32")]

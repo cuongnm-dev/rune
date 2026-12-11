@@ -484,6 +484,7 @@ pub fn measure_lines_with(
     if text.is_empty() {
         return Vec::new();
     }
+    let style = crate::fonts::weight_shift::shifted(style);
     with_text(|t| {
         let l = t.layout_rich_with(text, &[], style, 1.0, max_width, options);
         l.lines()
@@ -522,11 +523,13 @@ pub fn measure_styled(
     max_width: Option<f32>,
     options: RichLayoutOptions,
 ) -> (f32, f32) {
-    with_text(|t| {
-        let l = t.layout_rich_styled(text, spans, span_styles, style, 1.0, max_width, options);
-        // Spaces hanging past a wrapped line's end take no room, as the runtime measures them.
-        let w = if max_width.is_some() { l.width() } else { l.full_width() };
-        (crate::text_width(w), super::line_metrics::spec_height(&l, style, 1.0, true))
+    crate::fonts::weight_shift::with_shifted(style, spans, |style, spans| {
+        with_text(|t| {
+            let l = t.layout_rich_styled(text, spans, span_styles, style, 1.0, max_width, options);
+            // Spaces hanging past a wrapped line's end take no room, as the runtime measures them.
+            let w = if max_width.is_some() { l.width() } else { l.full_width() };
+            (crate::text_width(w), super::line_metrics::spec_height(&l, style, 1.0, true))
+        })
     })
 }
 
@@ -601,18 +604,19 @@ pub fn measure_inline_with(
 /// unrounded, as a browser's automatic table layout reads a cell: its widest unbreakable run,
 /// and its width on one line, neither counting the spaces that end a line.
 pub fn content_widths(text: &str, spans: &[Span], style: TextStyle) -> (f32, f32) {
-    with_text(|t| t.content_widths(text, spans, style))
+    crate::fonts::weight_shift::with_shifted(style, spans, |style, spans| with_text(|t| t.content_widths(text, spans, style)))
 }
 
 /// Like [`content_widths`], laid out with [`RichLayoutOptions`] (for example `wrap_anywhere`,
 /// `direction`, or `mono_tab_columns`).
 pub fn content_widths_with(text: &str, spans: &[Span], style: TextStyle, options: RichLayoutOptions) -> (f32, f32) {
-    with_text(|t| t.content_widths_with(text, spans, style, options))
+    crate::fonts::weight_shift::with_shifted(style, spans, |style, spans| with_text(|t| t.content_widths_with(text, spans, style, options)))
 }
 
 /// The advance in points of `text` set on one line in `style`, unrounded: how much wider a row
 /// of `El::advance_in` cells gets for it, to within a device pixel.
 pub fn advance(text: &str, style: TextStyle) -> f32 {
+    let style = crate::fonts::weight_shift::shifted(style);
     with_text(|t| t.layout_rich(text, &[], style, 1.0, None).full_width())
 }
 

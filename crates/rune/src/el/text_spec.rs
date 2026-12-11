@@ -81,6 +81,8 @@ impl TextFlags {
     pub(crate) const NO_CARET_BLINK: u8 = 1 << 3;
     /// See [`El::justify_total_fit`](crate::El::justify_total_fit).
     pub(crate) const TOTAL_FIT: u8 = 1 << 4;
+    /// Its spans' weights took the app's weight shift ([`TextSpec::shift_span_weights`]).
+    pub(crate) const SPANS_SHIFTED: u8 = 1 << 5;
 
     #[inline(always)]
     pub(crate) const fn has(self, bit: u8) -> bool { self.0 & bit != 0 }
@@ -88,6 +90,19 @@ impl TextFlags {
     #[inline(always)]
     pub(crate) fn set(&mut self, bit: u8, on: bool) {
         if on { self.0 |= bit; } else { self.0 &= !bit; }
+    }
+}
+
+impl TextSpec {
+    /// Moves its spans' weights by the app's weight shift (`text::set_weight_shift`), as
+    /// [`El::font`](crate::El::font) moves the style's: a [`crate::rich`] text's spans when its
+    /// font is set, an [`El::spans`](crate::El::spans) list as it lands, never twice.
+    pub(crate) fn shift_span_weights(&mut self) {
+        if self.flags.has(TextFlags::SPANS_SHIFTED) || self.spans.iter().all(|s| s.weight.is_none()) {
+            return;
+        }
+        crate::text::shifted_spans(&mut self.spans);
+        self.flags.set(TextFlags::SPANS_SHIFTED, true);
     }
 }
 

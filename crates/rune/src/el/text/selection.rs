@@ -140,7 +140,7 @@ impl El {
     /// hint keeps the design's size.
     pub fn placeholder_font(mut self, style: TextStyle) -> Self {
         if let Some(i) = self.cold.get_mut_if_some().and_then(|c| c.input.as_deref_mut()) {
-            i.placeholder_style = Some(style);
+            i.placeholder_style = Some(crate::text::shifted_style(style));
         }
         self
     }

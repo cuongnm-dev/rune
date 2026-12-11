@@ -72,8 +72,11 @@ impl El {
     /// [`El::font`] in place.
     #[inline]
     pub fn set_font(&mut self, s: TextStyle) -> &mut Self {
+        // At the app's weight shift (`text::set_weight_shift`), as its measures see it.
+        let s = crate::text::shifted_style(s);
         if let Some(t) = &mut self.text {
             t.style = s;
+            t.shift_span_weights();
         }
         if self.cold.input.is_some() {
             self.sync_input_rich();

@@ -24,9 +24,12 @@ pub struct StreamEdge {
     pub duration: f32,
     /// Clip the row at its presented height (else content overflows while it grows).
     pub clip: bool,
-    /// A streaming row, and its catch-up once the stream ends, draws past its presented height,
-    /// unclipped and unmasked, into space the app keeps below it; other rows still clip.
-    pub overflow: bool,
+    /// The room (points) the app keeps below a streaming row: while the row's content runs past
+    /// its presented height by no more than this, the row, and its catch-up once the stream ends,
+    /// draws past it, unclipped and unmasked; further behind (a long reply mounted at once), it
+    /// clips and feathers as with `0.0`, or what it laid out would draw over the rows below.
+    /// Other rows always clip.
+    pub overflow: f32,
     /// Word fade-in duration in seconds (0 = words appear at once).
     pub word_fade: f32,
     /// Hold back the unfilled fraction of the final wrapped line (`stream_height_lag`).
@@ -50,7 +53,7 @@ pub mod edge {
         catch_up: 1.0,
         duration: 1.0,
         clip: true,
-        overflow: false,
+        overflow: 0.0,
         word_fade: 0.10,
         line_lag: true,
         trail: 0.0,
@@ -64,7 +67,7 @@ pub mod edge {
         catch_up: 2.4,
         duration: 0.55,
         clip: true,
-        overflow: false,
+        overflow: 0.0,
         word_fade: 0.18,
         line_lag: true,
         trail: 0.0,
@@ -78,7 +81,7 @@ pub mod edge {
         catch_up: 1.0,
         duration: 1.0,
         clip: false,
-        overflow: false,
+        overflow: 0.0,
         word_fade: 0.0,
         line_lag: true,
         trail: 0.0,
@@ -92,7 +95,7 @@ pub mod edge {
         catch_up: 1.0,
         duration: 1.0,
         clip: false,
-        overflow: false,
+        overflow: 0.0,
         word_fade: 0.36,
         line_lag: true,
         trail: 0.0,

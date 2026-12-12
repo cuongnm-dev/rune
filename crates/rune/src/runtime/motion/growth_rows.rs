@@ -51,7 +51,9 @@ impl RuntimeCore {
                     self.paint.row_h[ri] = g.h;
                     let withheld = if g.streaming { (self.tree.nodes[ri].local.h - g.target).max(0.0) } else { 0.0 };
                     let rewrap = stack.pending_heights.contains_key(id) && self.tree.nodes[ri].local.h > g.h + 0.01;
-                    let overflows = spec.edge.overflow && (g.streaming || g.paced());
+                    // Overflow reaches only into the room kept below (CSS's `overflow-clip-margin`):
+                    // a row further behind than that clips at its own edge, feathered, as it climbs.
+                    let overflows = spec.edge.overflow > 0.0 && (g.streaming || g.paced()) && self.tree.nodes[ri].local.h - g.h <= spec.edge.overflow;
                     // A fold that landed shut keeps what it folded away where it drew, lifted
                     // and clipped, until that has left: let go as it lands, the contents would
                     // drop back to their layout for the frames their exit has left.

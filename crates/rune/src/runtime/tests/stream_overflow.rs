@@ -24,8 +24,15 @@ fn masks(edge: StreamEdge) -> (Vec<f32>, Vec<f32>) {
 fn an_overflowing_edge_leaves_only_streaming_rows_unclipped() {
     let (reply, fold) = masks(edge::FEATHER);
     assert!(reply.iter().any(|&m| m >= 0.0), "the feather clips a growing reply: {reply:?}");
-    let (reply, fold_over) = masks(StreamEdge { overflow: true, ..edge::FEATHER });
+    let (reply, fold_over) = masks(StreamEdge { overflow: 400.0, ..edge::FEATHER });
     assert!(reply.iter().all(|&m| m < 0.0), "overflowing, the reply draws past its height: {reply:?}");
     assert_eq!(fold, fold_over, "a shutting fold clips as before");
     assert!(fold_over.iter().any(|&m| m >= 0.0), "and does clip: {fold_over:?}");
+}
+
+#[test]
+fn a_reply_further_behind_than_its_room_clips_until_it_reaches_it() {
+    let (reply, _) = masks(StreamEdge { overflow: 40.0, ..edge::FEATHER });
+    assert!(reply[0] >= 0.0, "360 pt behind a 40 pt room, the reply clips: {reply:?}");
+    assert!(reply.last().is_some_and(|&m| m < 0.0), "within its room, it draws past its height: {reply:?}");
 }

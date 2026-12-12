@@ -752,7 +752,10 @@ impl VirtualList {
         let rows = self.row_count();
         if rows == 0 { return false; }
         let cur = self.mounted_row_range();
-        if pinned { return cur.end != rows; }
+        // Pinned, the window re-picks when the last row is not mounted, and also when rows above
+        // the mounted ones changed so the window no longer reaches the overscan's start (a row
+        // split in two above the window): holding it left that room drawn empty.
+        if pinned { return cur.end != rows || cur.start > self.pinned_start(); }
         let pad = self.pad_start();
         let edge = self.viewport * self.edge_vp();
         let top = pad + self.row_end(cur.start.min(rows));
@@ -780,13 +783,19 @@ impl VirtualList {
     /// count: after a jump the mounted window may lie wholly above or below it, and the rows
     /// between the two are wanted by neither. A pinned list wants the overscan at its end, and
     /// at least [`Self::pinned_rows`] rows, as [`select`](Self::select) mounts them.
+    /// The first row a pinned window mounts: the overscan's above the end, and at least
+    /// [`pinned_rows`](Self::pinned_rows) rows.
+    fn pinned_start(&self) -> usize {
+        let (start, end) = self.overscan(self.max_offset());
+        let floor = self.pinned_rows();
+        if floor > 0 { start.min(end.saturating_sub(floor)) } else { start }
+    }
+
     pub(crate) fn unfilled(&self, offset: f32, pinned: bool) -> usize {
         if self.keys.is_empty() { return 0; }
         let cur = self.mounted_row_range();
         let (start, end) = if pinned {
-            let (start, end) = self.overscan(self.max_offset());
-            let floor = self.pinned_rows();
-            (if floor > 0 { start.min(end.saturating_sub(floor)) } else { start }, end)
+            (self.pinned_start(), self.overscan(self.max_offset()).1)
         } else {
             self.overscan(offset.min(self.max_offset()))
         };
@@ -886,6 +895,21 @@ mod tests {
         assert_eq!(v.unfilled(offset, false), 10, "a window above the overscan after a jump");
         v.range = 90..100;
         assert_eq!(v.unfilled(offset, false), 10, "a window below the overscan after a jump");
+    }
+
+    /// A pinned list whose mounted rows hold its last row but no longer reach its end window's
+    /// start (a row above them split in two) wants its window re-picked; once picked, it rests.
+    #[test]
+    fn a_pinned_window_short_of_its_start_re_picks() {
+        let mut v = VirtualList::default();
+        v.set_estimate(20.0);
+        v.set_keys((0..100).map(|i| format!("r{i}")).collect(), 0, None);
+        v.viewport = 40.0;
+        v.range = 99..100;
+        assert!(v.needs_window(0.0, true), "only the last row mounted");
+        v.select(0.0, true, None);
+        assert!(!v.needs_window(0.0, true), "the picked window");
+        assert_eq!(v.unfilled(0.0, true), 0);
     }
 
     /// A list pinned to its end counts the rows of its end window the mounted ones don't hold:

@@ -33,6 +33,8 @@ pub(in crate::runtime) struct Slide {
     outer: [[f32; 4]; 3],
     own: [f32; 4],
     vp: [f32; 4],
+    /// Whether it showed at all; outside its clip it drew nothing.
+    seen: bool,
     /// Each node under it: where it showed (pixels) and whether it did.
     shown: Vec<([f32; 4], bool)>,
     /// Each glyph under it (x0, y0, x1, y1) and whether it drew.
@@ -101,6 +103,7 @@ fn sideways(spec: Option<&rune_motion::LoopSpec>) -> bool {
 /// Paint's test for whether a box at `r` (x0, y0, x1, y1) under `clip` shows (`build`).
 fn shows(r: [f32; 4], clip: [f32; 4], vp: [f32; 4]) -> bool {
     let m = 2.0;
+    let r = [r[0], r[1], r[2].max(r[0]), r[3].max(r[1])];
     clip[2] > clip[0] && clip[3] > clip[1]
         && r[2] >= clip[0].max(vp[0]) - m && r[0] <= clip[2].min(vp[2]) + m
         && r[3] >= clip[1].max(vp[1]) - m && r[1] <= clip[3].min(vp[3]) + m
@@ -210,7 +213,7 @@ impl paint_state::PaintState {
     ) {
         if !Self::slide_glides(nodes, motion, reduced_motion, i) { return; }
         let vp = [0.0, 0.0, viewport.0 * s, viewport.1 * s];
-        let (counter, end, f) = match self.slide_fits(nodes, motion, scene, instances_len, root_inh, i, r, outer[0], vp) {
+        let (counter, end, f) = match self.slide_fits(nodes, motion, scene, instances_len, root_inh, i) {
             Ok(fits) => fits,
             Err(why) => { self.keep.cycles.missed = Some(why); return; }
         };
@@ -235,6 +238,7 @@ impl paint_state::PaintState {
             outer,
             own: f.map(|v| v * sc * s),
             vp,
+            seen: shows(r, outer[0], vp),
             shown: Vec::new(),
             glyphs: Vec::new(),
             checked: None,
@@ -246,9 +250,8 @@ impl paint_state::PaintState {
 
     /// Whether sliding node `i`, drawn at `r` under `clip`, is a window a step can move: its only
     /// child slides back and holds everything under it, nothing under it takes input, clips,
-    /// blurs, sticks or moves on its own, and it shows. Its child, one past its subtree, and its
-    /// fade widths; or why not.
-    #[allow(clippy::too_many_arguments)]
+    /// blurs, sticks or moves on its own. Its child, one past its subtree, and its fade widths; or
+    /// why not.
     fn slide_fits(
         &self,
         nodes: &[Node],
@@ -257,9 +260,6 @@ impl paint_state::PaintState {
         instances_len: usize,
         root_inh: Inh,
         i: usize,
-        r: [f32; 4],
-        clip: [f32; 4],
-        vp: [f32; 4],
     ) -> Result<(usize, usize, [f32; 4]), &'static str> {
         let c = &self.keep.cycles;
         if !motion.flying.is_empty() { return Err("a slide while something flies"); }
@@ -288,7 +288,6 @@ impl paint_state::PaintState {
                 && (j == i || (m.vis.clip.is_none() && m.scroll.is_none() && (j == counter || m.looping.is_none())))
         });
         if !still { return Err("a slide over clips or motion"); }
-        if !shows([r[0], r[1], r[2].max(r[0]), r[3].max(r[1])], clip, vp) { return Err("a slide out of sight"); }
         Ok((counter, end, f))
     }
 
@@ -304,14 +303,16 @@ impl paint_state::PaintState {
     }
 
     /// Where window `sl` would clip and fade its content with its own offset at `ow` (points):
-    /// None when the step can't move it alone (the content would move, or something under it
-    /// would show or hide, or a glyph draw or not).
+    /// None when the step can't move it alone (the content would move, or it or something under it
+    /// would show or hide, or a glyph draw or not). One outside its clip drew nothing: it keeps
+    /// the step until it would come in.
     fn slide_pose(sl: &Slide, ow: [f32; 2]) -> Option<Pose> {
         let r = posed(sl.rect, sl.offset, sl.k, sl.s, sl.size, sl.y, ow);
-        if !shows([r[0], r[1], r[2].max(r[0]), r[3].max(r[1])], sl.outer[0], sl.vp) { return None; }
+        if shows(r, sl.outer[0], sl.vp) != sl.seen { return None; }
         let clip = intersect(r, sl.outer[0]);
         let (mut fade, mut origin) = (sl.outer[1], sl.outer[2]);
         inherit_fade(&mut fade, &mut origin, r, sl.own);
+        if !sl.seen { return sl.instances.is_empty().then(|| (clip, crate::render::pack_fade(fade, origin, clip))); }
         if sl.shown.iter().any(|&(at, was)| shows(at, clip, sl.vp) != was) { return None; }
         if sl.glyphs.iter().any(|&(q, drew)| (q[1] > clip[3] || q[3] < clip[1] || q[0] > clip[2] || q[2] < clip[0]) == drew) { return None; }
         Some((clip, crate::render::pack_fade(fade, origin, clip)))

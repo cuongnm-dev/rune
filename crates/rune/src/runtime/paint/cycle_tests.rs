@@ -680,6 +680,45 @@ fn single_primitive_slide_in_faded_box_steps_when_layer_folds() {
     }
 }
 
+/// A sliding window that starts and ends wholly outside its clip draws nothing there, and keeps
+/// the step for what does move; the frame it comes in or goes out is an ordinary one.
+#[test]
+fn slide_outside_its_clip_keeps_the_step_until_it_comes_in() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let w = 20.0f32;
+        let spec = |a: f32, b: f32| rune_motion::LoopSpec::slide(1.0, [a, 0.0], [b, 0.0]).easing(rune_motion::Easing::LINEAR);
+        let lit = el().absolute(0.0, 0.0).w(w).h(12.0).looping(spec(80.0 / w, -80.0 / w))
+            .child(el().absolute(0.0, 0.0).size(40.0, 12.0).fill(Color::WHITE));
+        let window = el().absolute(0.0, 0.0).w(w).h(12.0).clip_fade(4.0, 0.0, 4.0, 0.0).looping(spec(-80.0 / w, 80.0 / w)).child(lit);
+        el().size(200.0, 40.0)
+            .child(el().absolute(80.0, 10.0).size(40.0, 12.0).clip_fade(0.0, 0.0, 0.0, 0.0).child(window))
+            .child(cycle_dot(0.7).absolute(4.0, 4.0))
+    }
+    let mut rt = Runtime::new((), view, (200.0, 40.0), Env::new(true, 1.0));
+    let dt = 1.0 / 60.0;
+    assert!(rt.frame(0.0));
+    assert!(rt.frame(dt));
+    let (mut outside, mut inside, mut crossings) = (0, 0, 0);
+    for frame in 0..60 {
+        let was = rt.core().instances.len();
+        let asked = rt.core_mut().loop_step_checked(dt);
+        rt.frame(dt);
+        let now = rt.core().instances.len();
+        match asked {
+            Err("checked against an ordinary frame") => {
+                assert_eq!(rt.core_mut().loop_checked().map(|(differ, _)| differ), Some(0), "frame {frame}: the step draws what the frame does");
+                assert_eq!(was, now, "frame {frame}: nothing came in or went out");
+                if now == 1 { outside += 1 } else { inside += 1 }
+            }
+            why => {
+                assert_eq!(why, Err("a slide shows or hides something"), "frame {frame}");
+                crossings += 1;
+            }
+        }
+    }
+    assert!(outside > 20 && inside > 10 && crossings <= 6, "outside {outside}, inside {inside}, crossings {crossings}");
+}
+
 #[test]
 fn hover_let_go_by_paint_fades_out_while_spinner_turns() {
     const DT: f64 = 1.0 / 60.0;

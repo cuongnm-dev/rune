@@ -1,0 +1,1 @@
+- A sliding window that is wholly outside its clip for part of its sweep keeps the loop-only step for the rest of the window until it would come into view; it used to force an ordinary frame at display rate the whole time.

@@ -1,0 +1,1 @@
+- The CPU painter dithers radial, conic and angled linear gradients with the noise the GPU shader adds, so a faint ramp no longer bands when Rune paints without the GPU, and handing the window over from one to the other moves no channel by more than one 8-bit step.

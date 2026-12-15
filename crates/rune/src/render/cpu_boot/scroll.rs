@@ -46,7 +46,8 @@ fn key(i: &Instance) -> u64 {
 }
 
 /// Kinds that draw the same pixels when every point they place moves (an effect slot or a
-/// backdrop blur draws what's under it, which doesn't).
+/// backdrop blur draws what's under it, which doesn't). A `Radial`'s dither stays with the pixels
+/// it was drawn on: at most two 8-bit steps per channel from a fresh paint.
 fn movable(kind: Option<Kind>) -> bool {
     match kind {
         Some(

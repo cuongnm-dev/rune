@@ -11,6 +11,13 @@ fn mix4(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] { std::array::from_fn(|c| 
 
 fn scale4(a: [f32; 4], k: f32) -> [f32; 4] { a.map(|v| v * k) }
 
+/// `tpdf`: triangular noise in (-1, 1) at pixel `p`, stable per pixel.
+fn tpdf(p: [f32; 2]) -> f32 {
+    let fract = |x: f32| x - x.floor();
+    let ign = |p: [f32; 2]| fract(52.982_918 * fract(p[0] * 0.067_110_56 + p[1] * 0.005_837_15));
+    ign(p) + ign([p[0] + 47.0, p[1] + 17.0]) - 1.0
+}
+
 /// `sd_continuous`.
 fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
     let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
@@ -547,7 +554,11 @@ pub(super) fn radial(i: &Instance, p: [f32; 2], inside: bool) -> [f32; 4] {
     if (lower_open && t < t0) || (upper_open && t >= t1) { return [0.0; 4]; }
     let cov = if inside { 1.0 } else { clamp01(0.5 - sd_rounded(q, half, i.radii) / (soft * 2.0)) };
     let u = if t1 <= t0 + shader_consts::RADIAL_STOP_EPSILON { if t >= t0 { 1.0 } else { 0.0 } } else { clamp01((t - t0) / (t1 - t0)) };
-    scale4(mix4(i.fill, i.border, u), cov)
+    let [r, g, b, a] = scale4(mix4(i.fill, i.border, u), cov);
+    if a <= 0.0 { return [r, g, b, a]; }
+    // `cpu_boot` always blends in sRGB encoding, where the shader dithers.
+    let noise = tpdf(p) / 255.0;
+    [r + noise, g + noise, b + noise, a]
 }
 
 /// Whether row `py`, from pixel centre `x0` to `x1`, is all outside a linear `KIND_RADIAL`

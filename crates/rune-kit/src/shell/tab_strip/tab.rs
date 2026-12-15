@@ -18,6 +18,11 @@ const SLOT: f32 = 20.0;
 const SLOT_END: f32 = 4.0;
 /// Horizontal pill padding (`px(6.0)`), leading 16 pt mark, and 6 pt gap before the title.
 const LEAD_CHROME: f32 = 6.0 + 16.0 + 6.0 + 6.0;
+/// A bare horizontal tab's start padding (given no avatar or icon): its title 10
+/// in, where a tab with a mark has the mark's 6 and the title its 28.
+const BARE_START: f32 = 10.0;
+/// The chrome around a bare horizontal tab's title: its start padding and the pill's 6 at the end.
+const BARE_CHROME: f32 = BARE_START + 6.0;
 /// Trailing title margin reserving the status/close slot (`SLOT + SLOT_END`).
 const SLOT_ROOM: f32 = SLOT + SLOT_END;
 /// Trailing title margin under `hover_none` when both status mark and close button show at rest.
@@ -49,10 +54,14 @@ fn horizontal_trailing_margin(has_slot: bool, touch_status: bool) -> f32 {
 
 /// Intrinsic width in points of an unpinned horizontal tab from its shaped label and reserved
 /// trailing slot, before clamping to the strip's min/max bounds.
-pub(super) fn intrinsic_width(title: &str, has_slot: bool, touch_status: bool, font: rune::TextStyle) -> f32 {
+pub(super) fn intrinsic_width(title: &str, bare: bool, has_slot: bool, touch_status: bool, font: rune::TextStyle) -> f32 {
     let raw = rune::text::measure(title, &[], font, None).0;
     let label_w = if raw.is_finite() { raw.max(0.0).ceil() } else { 0.0 };
-    LEAD_CHROME + label_w + horizontal_trailing_margin(has_slot, touch_status)
+    lead_chrome(bare) + label_w + horizontal_trailing_margin(has_slot, touch_status)
+}
+
+fn lead_chrome(bare: bool) -> f32 {
+    if bare { BARE_CHROME } else { LEAD_CHROME }
 }
 
 /// A prompt arriving in a background tab rings it once: in over 180 ms, out by 900 ms.
@@ -140,30 +149,35 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
         // Mounted whatever the state, so a press that lifts the tab doesn't cut it away.
         pill = pill.child(hidden(el().key("hover").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(RADIUS).fill(c.hover).group_opacity(0.0, if washes { 1.0 } else { 0.0 })));
     }
+    // A bare tab leads with its title; an icon-only one keeps its mark, outlined when it has none.
+    let bare = item.avatar.is_none() && item.icon.is_none() && !icon_only;
     pill = match (vertical, icon_only) {
         (true, _) => pill.px(st.link_inset).gap(if two_line { 6.0 } else { 8.0 }),
         (false, true) => pill.justify_center(),
+        (false, false) if bare => pill.pl(BARE_START).pr(6.0).gap(6.0),
         (false, false) => pill.px(6.0).gap(6.0),
     };
 
     // A busy icon-only tab spins in its avatar's place.
-    let lead = match icon_only && busy {
-        true => row().key("avatar").size(16.0, 16.0),
-        false => lead(item.avatar, item.icon, at.active, icon_only && dotted, status, k),
+    let lead = match (bare, icon_only && busy) {
+        (true, _) => None,
+        (false, true) => Some(row().key("avatar").size(16.0, 16.0)),
+        (false, false) => Some(lead(item.avatar, item.icon, at.active, icon_only && dotted, status, k)),
     };
     // Without hover every closable tab shows its slot: the title fades 24 before the tab's end, 44 with a status mark beside the close button.
     let touch = st.hover_none && closable && !icon_only;
     let has_slot = closable || status.is_some();
     let room = if touch && status.is_some() { TOUCH_STATUS_ROOM } else { SLOT_ROOM };
-    let title = (!icon_only).then(|| title(&item.title, item.editor, &at, TitleLook { vertical, emphasized: emphasized || touch, has_slot, room }, k));
+    let title = (!icon_only).then(|| title(&item.title, item.editor, &at, TitleLook { vertical, emphasized: emphasized || touch, has_slot, room, lead: lead_chrome(bare) }, k));
     pill = match (item.subtitle, title) {
         (Some(sub), Some(t)) if vertical => {
             let sub = text(sub.into_owned()).key("subtitle").font(k.ty.ui_compact).color(c.text_muted).truncate_fade_width(FADE / k.ty.ui_compact.size).a11y_hidden();
-            let first = row().key("line1").w_full().gap(6.0).center_y().child(lead).child(t);
-            pill.child(col().key("lines").grow(1.0).shrink().min_w(0.0).child(first).child(row().key("line2").w_full().pl(16.0 + 6.0).pr(SLOT_END + SLOT).child(sub)))
+            let first = row().key("line1").w_full().gap(6.0).center_y().children(lead).child(t);
+            let under = if bare { 0.0 } else { 16.0 + 6.0 };
+            pill.child(col().key("lines").grow(1.0).shrink().min_w(0.0).child(first).child(row().key("line2").w_full().pl(under).pr(SLOT_END + SLOT).child(sub)))
         }
-        (_, Some(t)) => pill.child(lead).child(t),
-        (_, None) => pill.child(lead),
+        (_, Some(t)) => pill.children(lead).child(t),
+        (_, None) => pill.children(lead),
     };
     // What the pointer lays over the slot's ground where the tab has no overlay of its own.
     let hover_overlay = (overlay == Color::TRANSPARENT).then_some(c.hover);
@@ -327,11 +341,13 @@ struct TitleLook {
     emphasized: bool,
     has_slot: bool,
     room: f32,
+    /// The chrome before and after the title on a horizontal tab ([`lead_chrome`]).
+    lead: f32,
 }
 
 /// The title: clipped, never ellipsised, fading out before the status and close slot.
 fn title(title: &str, editor: Option<El>, at: &Place, look: TitleLook, k: &Kit) -> El {
-    let TitleLook { vertical, emphasized, has_slot, room } = look;
+    let TitleLook { vertical, emphasized, has_slot, room, lead } = look;
     let c = &k.c;
     let font = title_font(k);
     let ink = if at.active || editor.is_some() { c.text_base } else { c.text_faint };
@@ -348,7 +364,7 @@ fn title(title: &str, editor: Option<El>, at: &Place, look: TitleLook, k: &Kit) 
         // Content-width tabs reserve the close/status slot at rest so hovering never covers a
         // short label or shifts neighbours. Fade only when the label overflows its clamped box.
         let margin = if has_slot { room } else { PLAIN_END };
-        let title_space = at.width.map_or(f32::INFINITY, |w| w - LEAD_CHROME - margin);
+        let title_space = at.width.map_or(f32::INFINITY, |w| w - lead - margin);
         if compact && has_slot && title_space <= 0.0 {
             if emphasized {
                 let label = text(title.to_owned()).key("label").font(font).color(c.text_faint).grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto);

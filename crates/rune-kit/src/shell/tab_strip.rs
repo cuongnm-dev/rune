@@ -333,6 +333,7 @@ impl<'a, S: 'static> TabItem<'a, S> {
     /// A 16 point leading element: a project's avatar.
     pub fn avatar(mut self, avatar: El) -> Self { self.core.avatar = Some(avatar); self }
     /// A 16 point leading icon in place of an avatar (a draft's pencil), muted until active.
+    /// Given neither, a tab leads with its title, 10 in; an icon-only tab outlines an empty mark.
     pub fn icon(mut self, icon: &'static Icon) -> Self { self.core.icon = Some(icon); self }
     /// Its status mark. The strip shows what it's given; OpenCode leaves the dots off the
     /// active tab and keeps the busy ring.

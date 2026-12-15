@@ -55,6 +55,11 @@ pub(super) struct TabItemCore<'a> {
 }
 
 impl<'a> TabItemCore<'a> {
+    /// Given neither an avatar nor an icon: the tab leads with its title, no 16 point slot.
+    pub(super) fn bare(&self) -> bool {
+        self.avatar.is_none() && self.icon.is_none()
+    }
+
     pub(super) fn new(id: Cow<'a, str>, title: Cow<'a, str>) -> Self {
         TabItemCore {
             id,
@@ -201,7 +206,7 @@ impl<'a> TabStripCore<'a> {
                 let closable_slot = item.closable && has_close;
                 let has_slot = closable_slot || item.status.is_some();
                 let touch_status = hover_none && closable_slot && item.status.is_some();
-                clamp_tab_width(tab::intrinsic_width(&item.title, has_slot, touch_status, font), scroll_min_w, scroll_max_w)
+                clamp_tab_width(tab::intrinsic_width(&item.title, item.bare(), has_slot, touch_status, font), scroll_min_w, scroll_max_w)
             }
         };
         // Tabs given whole take the lazy path too: each is built once, in order.

@@ -55,8 +55,10 @@ fn glyphs_at<S: 'static>(rt: &Runtime<S>, suffix: &str) -> Vec<(f32, f32)> {
     out
 }
 
+/// Just left of glyph `g`'s centre, and inside the window: a line's first glyph can be narrower
+/// than the step (`l` in Windows' default font).
 fn before(g: (f32, f32)) -> (f32, f32) {
-    (g.0 - 3.0, g.1)
+    ((g.0 - 3.0).max(0.5), g.1)
 }
 
 fn primary_text<S: 'static>(rt: &mut Runtime<S>) -> Option<String> {

@@ -189,6 +189,16 @@ pub(super) fn report_run_summary(
             cap.app.rt().stats.layout_nodes,
             cap.app.rt().stats.glyphs
         );
+        // The glyph cache at the end of the run: CPU copies of the mask pages and the outline store.
+        let atlas = &cap.app.rt().text.atlas;
+        let pages: usize = (0..atlas.page_count()).filter_map(|p| atlas.page_data(p)).map(<[u8]>::len).sum();
+        eprintln!(
+            "rune: text atlas {} pages ({:.2} MB, page 0 rows used {}), outline store {:.2} MB",
+            atlas.page_count(),
+            pages as f64 / 1e6,
+            atlas.page_rows(0),
+            (atlas.outlines.used_texels().len() * 16) as f64 / 1e6
+        );
     }
     for w in &mut pool.windows {
         if let Some(s) = w.app.compositor_summary(&state.gpu.device) {

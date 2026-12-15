@@ -247,6 +247,14 @@ pub(super) fn own_key(rt: &RuntimeCore, i: usize) -> u64 {
     own_key_with(rt, rt.tree.has_dissolve, rt.active_modal().is_some(), i)
 }
 
+/// A live value paint reads only from the scene, whose `changed` list names the node in every
+/// frame that sets or moves it: at rest it holds the node's paint still, as a plain property does.
+/// Colours and the others are also written to the node or read from elsewhere.
+fn live_in_scene(p: crate::live::Property) -> bool {
+    use crate::live::Property::{HeightFrac, Offset, Opacity, Rotation, Scale, Trim, WidthFrac};
+    matches!(p, Offset | Rotation | Scale | WidthFrac | HeightFrac | Opacity | Trim)
+}
+
 /// What a node's own fields say: paint reads nothing for it that changes without a new epoch
 /// or a scene value.
 pub(super) fn static_ok(n: &Node) -> bool {
@@ -273,7 +281,7 @@ pub(super) fn static_ok(n: &Node) -> bool {
     });
     n.input.is_none()
         && !n.ime_cursor
-        && n.live.is_empty()
+        && n.live.iter().all(|b| live_in_scene(b.property))
         && n.vis.surface.is_none()
         && !n.vis_flags.cache()
         && !n.vis_flags.raise()

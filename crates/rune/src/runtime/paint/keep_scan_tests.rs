@@ -30,7 +30,7 @@ fn make(mark: bool) -> Runtime<State> {
     rt
 }
 
-fn idx(rt: &Runtime<State>, key: &str) -> usize {
+fn idx<S: 'static>(rt: &Runtime<S>, key: &str) -> usize {
     rt.core().tree.nodes.iter().position(|n| n.key.as_deref() == Some(key)).unwrap()
 }
 
@@ -281,4 +281,56 @@ fn folded_layer_descendants_never_copy_independently_while_owner_stays_keepable(
         }
         assert_eq!(strict.paint_keep_mismatches(), 0, "virtual nested scale={scale}: strict mismatches");
     }
+}
+
+/// A rig of parts posed by live values (a mascot, a gauge) is copied while it holds its pose, and
+/// painted in every frame a value sets or springs it, the landing one included.
+#[test]
+fn a_live_posed_part_is_copied_at_rest_and_painted_while_it_moves() {
+    use crate::{Live, Spring};
+    #[derive(Clone)]
+    struct Rig { offset: Live<[f32; 2]>, turn: Live<f32>, width: Live<f32>, opacity: Live<f32> }
+    fn view(s: &Rig, _: &mut Cx<Rig>) -> El {
+        let part = |key: &'static str| el().key(key).size(24.0, 12.0).fill(Color::WHITE);
+        col().w_full().h_full().padding(8.0)
+            .child(el().key("spinner").size(16.0, 16.0).fill(Color::WHITE).looping(LoopSpec::rotation(1.0)))
+            .child(el().key("rig").size(60.0, 60.0)
+                .child(part("moved").live_offset(&s.offset))
+                .child(part("turned").live_rotation(&s.turn))
+                .child(part("squashed").live_w_frac(s.width.smooth(Spring::new(0.25, 0.0))))
+                .child(part("faded").live_opacity(&s.opacity)))
+    }
+    let dt = 1.0 / 60.0;
+    let rig = || Rig { offset: Live::new([0.0, 0.0]), turn: Live::new(0.2), width: Live::new(1.0), opacity: Live::new(0.7) };
+    let make = |r: &Rig| {
+        let mut rt = Runtime::new(r.clone(), view, (160.0, 160.0), Env::new(true, 2.0));
+        rt.set_paint_keep_strict(true);
+        rt.frame(0.0);
+        for _ in 0..3 { rt.frame(dt); }
+        rt
+    };
+    let r = rig();
+    let mut rt = make(&r);
+    let kept = |rt: &Runtime<Rig>, key: &str| rt.core().paint.keep.clean[idx(rt, key)];
+    assert!(kept(&rt, "rig"), "a rig at rest is copied whole");
+
+    let moves: [(&str, fn(&Rig) -> bool); 4] = [
+        ("moved", |r| r.offset.set([5.0, 3.0])),
+        ("turned", |r| r.turn.set(0.6)),
+        ("squashed", |r| r.width.set(0.5)),
+        ("faded", |r| r.opacity.set(0.3)),
+    ];
+    for (key, go) in moves {
+        assert!(go(&r), "{key}: a new value");
+        rt.frame(dt);
+        assert!(!kept(&rt, key) && !kept(&rt, "rig"), "{key}: painted in the frame it moves");
+        for _ in 0..120 { rt.frame(dt); }
+        assert!(kept(&rt, "rig"), "{key}: copied again once it rests");
+    }
+    let fresh = make(&r);
+    let solid = |rt: &Runtime<Rig>| {
+        let rec = rt.core().paint.keep.recs[idx(rt, "rig")];
+        rt.core().instances[rec.inst[0] as usize..rec.inst[1] as usize].to_vec()
+    };
+    assert_eq!(bytemuck::cast_slice::<Instance, u8>(&solid(&rt)), bytemuck::cast_slice::<Instance, u8>(&solid(&fresh)), "the copies match a fresh paint of the same pose");
 }

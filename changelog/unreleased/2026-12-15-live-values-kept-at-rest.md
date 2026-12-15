@@ -1,0 +1,1 @@
+- **Elements posed by live values are reused while they rest.** A subtree bound with `El::live_offset`, `live_rotation`, `live_scale`, `live_w_frac`, `live_h_frac`, `live_opacity` or `live_trim` was painted again in every full frame, even with every value still. It is now copied from the last paint like any other unchanged subtree, and painted only in the frames a value moves it.

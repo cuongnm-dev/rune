@@ -1,6 +1,7 @@
 //! Plain-text (`CF_UNICODETEXT`) inspection and bounded extraction for Win32 OLE drag targets.
 #![allow(unsafe_code)]
 
+use windows::Win32::Foundation::S_OK;
 use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
 use windows::Win32::System::Ole::{CF_UNICODETEXT, ReleaseStgMedium};
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
@@ -19,11 +20,13 @@ fn unicode_text_format() -> FORMATETC {
     }
 }
 
-/// Returns `true` when `data` advertises `CF_UNICODETEXT` over `TYMED_HGLOBAL`.
+/// Returns `true` when `data` advertises `CF_UNICODETEXT` over `TYMED_HGLOBAL`. Only `S_OK` says
+/// it does: the shell's data objects, Explorer's among them, answer a format they don't carry
+/// with `S_FALSE`, a success code.
 pub(super) fn has_text(data: &IDataObject) -> bool {
     let format = unicode_text_format();
     // SAFETY: read-only COM format probe on the UI thread's live `IDataObject`.
-    unsafe { data.QueryGetData(&format).is_ok() }
+    unsafe { data.QueryGetData(&format) == S_OK }
 }
 
 /// Reads and decodes a NUL-terminated UTF-16LE `CF_UNICODETEXT` payload from `data`, returning

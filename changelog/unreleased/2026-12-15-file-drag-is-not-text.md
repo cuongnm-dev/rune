@@ -1,0 +1,1 @@
+- Windows: a drag that carries no text is no longer taken for a text drag. The shell's data objects answer `QueryGetData` for a format they lack with `S_FALSE`, a success code, which `El::on_drop_text`'s probe read as a yes: files dragged from Explorer arrived as files and text, and a drag with neither showed the copy cursor instead of being refused.

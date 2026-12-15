@@ -544,7 +544,7 @@ impl crate::runtime::tracks::MotionState {
         scene: &Scene,
         clock: f64,
         time_scale: f32,
-        node_id: NodeId,
+        (node, node_id): (usize, NodeId),
         lnow: f64,
         now: f64,
         ambient: &mut Option<f32>,
@@ -557,6 +557,7 @@ impl crate::runtime::tracks::MotionState {
                     *ambient = Some(ambient.map_or(dt as f32, |a| a.min(dt as f32)));
                     let wake = clock + dt;
                     self.arm_loop_wake(wake, now + dt * time_scale as f64);
+                    if !wall_clock { paint.keep.cycles.note_paced(node, (wake, now + dt * time_scale as f64)); }
                 }
             } else if time_scale > 0.0 && node_k > 0.0 {
                 self.mark_loops_active(track.active(lnow));

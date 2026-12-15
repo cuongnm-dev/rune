@@ -1,0 +1,1 @@
+- A loop with its own rate (`Sequence::fps`, `LoopSpec::fps`) that the loop-only step can't draw holds its pose between its samples, so a spinner or shimmer beside it keeps that step in between. It used to force an ordinary frame at display rate for as long as both ran.

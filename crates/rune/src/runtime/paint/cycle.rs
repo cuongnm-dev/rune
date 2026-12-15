@@ -18,6 +18,10 @@ pub(in crate::runtime) struct CyclePaint {
     /// Loops in `MotionState::loops` that paint reached in view (or painted into a layer/cache),
     /// which `loop_step` must account for; loops culled out of view are omitted.
     drawn_loops: Vec<usize>,
+    /// Loops in view that sample on a timer of their own (`Sequence::fps`), each with its next
+    /// sample's wake (wall, animation time). One no slot draws holds its pose until then, so the
+    /// step may run meanwhile, as a compositor runs on between a throttled animation's ticks.
+    paced: Vec<(usize, (f64, f64))>,
     slots: Vec<Slot>,
     rotations: Vec<RotationSlot>,
     pub(super) slides: Vec<super::slide::Slide>,
@@ -37,6 +41,8 @@ pub(in crate::runtime) struct CyclePaint {
     /// instead samples there too (`Runtime::frame`), so the two compare one instant.
     pub(in crate::runtime) check_clock: Option<f64>,
     pub(in crate::runtime) check_t: Option<f64>,
+    /// The paced loops the checked step held still: the ordinary frame it is compared with samples them.
+    check_held: Vec<usize>,
     /// Sliding windows' anchors from the last paint, those this paint posed from, and the one it
     /// posed last (`slide_anchor`).
     pub(super) anchors: Vec<super::slide::Anchor>,
@@ -321,6 +327,23 @@ impl CyclePaint {
     }
 
     #[inline]
+    pub(in crate::runtime::paint) fn note_paced(&mut self, node: usize, wake: (f64, f64)) {
+        self.paced.push((node, wake));
+    }
+
+    /// The paced loops in view that no slot or window draws.
+    fn held(&self) -> impl Iterator<Item = (usize, (f64, f64))> + '_ {
+        self.paced.iter().copied().filter(|&(i, _)| !self.records(i))
+    }
+
+    /// A slot or window of this paint draws node `i`'s loop.
+    fn records(&self, i: usize) -> bool {
+        self.slots.iter().any(|s| s.node == i)
+            || self.rotations.iter().any(|s| s.node == i)
+            || self.slides.iter().any(|s| s.window == i || s.counter == i)
+    }
+
+    #[inline]
     pub(in crate::runtime::paint) fn open_slide_owns(&self, node: usize) -> bool {
         self.open.is_some_and(|k| self.slides[k].window == node || self.slides[k].counter == node)
     }
@@ -329,6 +352,7 @@ impl CyclePaint {
         self.paint += 1;
         self.generation = generation;
         self.drawn_loops.clear();
+        self.paced.clear();
         self.slots.clear();
         self.rotations.clear();
         self.slides.clear();
@@ -823,6 +847,8 @@ impl RuntimeCore {
         let wall = if virtual_check { self.clock + dt } else { self.now_clock() };
         let keep = &self.paint.keep.cycles;
         let loops = keep.slots.len() + keep.rotations.len() + 2 * keep.slides.len();
+        let (held, held_due) = keep.held().fold((0, f64::INFINITY), |(n, at), (_, (wake, _))| (n + 1, at.min(wake)));
+        let loops = loops + held;
         let drawn_loops = keep.drawn_loops.len();
         let has_icons = !keep.icons.is_empty();
         let has_loops = drawn_loops > 0;
@@ -835,6 +861,8 @@ impl RuntimeCore {
         let why = if keep.generation != self.commit.commits { "other motion or a commit" }
             else if !has_loops && !has_icons { "no loop" }
             else if loops != drawn_loops { self.loop_refusal() }
+            else if held == loops && !has_icons { "only loops that hold" }
+            else if wall >= held_due { "a paced loop due" }
             else if keep.mixed { "other motion or a commit" }
             else if (self.wall_start.is_none() && !virtual_check) || self.reduced_motion || self.time_scale <= 0.0 || !self.live_visible() || self.tracing() { "not live" }
             else if !dt.is_finite() || dt < 0.0 || ((self.animating || !has_icons) && dt > max_dt) { "late" }
@@ -879,7 +907,9 @@ impl RuntimeCore {
             if has_icons {
                 self.predict_icon_slots(t, &mut predicted);
             }
-            self.paint.keep.cycles.check = Some(predicted);
+            let c = &mut self.paint.keep.cycles;
+            c.check_held = c.held().map(|(i, _)| i).collect();
+            c.check = Some(predicted);
             self.paint.keep.cycles.check_clock = Some(wall);
             self.paint.keep.cycles.check_t = Some(t);
             return Err("checked against an ordinary frame");
@@ -908,12 +938,7 @@ impl RuntimeCore {
         let c = &self.paint.keep.cycles;
         if let Some(why) = c.missed { return why; }
         for &i in &c.drawn_loops {
-            if c.slots.iter().any(|s| s.node == i)
-                || c.rotations.iter().any(|s| s.node == i)
-                || c.slides.iter().any(|s| s.window == i || s.counter == i)
-            {
-                continue;
-            }
+            if c.records(i) || c.paced.iter().any(|&(j, _)| j == i) { continue; }
             let n = &self.tree.nodes[i];
             match n.looping.as_ref().map(|l| l.kind) {
                 Some(rune_motion::LoopKind::OpacityCycle(_)) => {
@@ -953,8 +978,10 @@ impl RuntimeCore {
         let predicted = self.paint.keep.cycles.check.take()?;
         if predicted.len() != self.instances.len() { return Some((usize::MAX, f32::INFINITY)); }
         let (mut differ, mut worst) = (0, 0.0f32);
+        let keep = &self.paint.keep;
+        let held: Vec<[u32; 2]> = keep.cycles.check_held.iter().filter_map(|&i| keep.recs.get(i)).map(|r| r.inst).collect();
         for (i, (p, q)) in predicted.iter().zip(&self.instances).enumerate() {
-            if bytemuck::bytes_of(p) == bytemuck::bytes_of(q) { continue; }
+            if bytemuck::bytes_of(p) == bytemuck::bytes_of(q) || held.iter().any(|h| (h[0]..h[1]).contains(&(i as u32))) { continue; }
             let fields = |i: &Instance| [i.rect, i.radii, i.fill, i.border, i.params, i.uv, i.clip];
             let d = if p.fade != q.fade { f32::INFINITY } else {
                 fields(p).iter().flatten().zip(fields(q).iter().flatten()).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
@@ -1106,6 +1133,7 @@ impl RuntimeCore {
             let wake = self.clock + (at - self.t).max(0.0) / f64::from(self.time_scale);
             self.motion.arm_loop_wake(wake, at);
         }
+        for (_, (wake, at)) in self.paint.keep.cycles.held() { self.motion.arm_loop_wake(wake, at); }
     }
 
     /// Samples each cycle at the clock into its slot.

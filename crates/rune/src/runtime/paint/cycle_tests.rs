@@ -680,6 +680,57 @@ fn single_primitive_slide_in_faded_box_steps_when_layer_folds() {
     }
 }
 
+/// A sequence on a timer of its own holds its pose between samples, so a spinner beside it steps
+/// meanwhile; the frame its timer is due is an ordinary one, and moves it.
+#[test]
+fn paced_sequence_holds_between_its_samples_while_a_spinner_steps() {
+    use crate::{Beat, Sequence};
+    const SWAY: [Beat; 3] = [Beat::new(0.0).scale(1.0), Beat::new(0.5).scale(1.5), Beat::new(1.0).scale(1.0)];
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        el().size(100.0, 40.0)
+            .child(icon(&ARC, 24.0).absolute(4.0, 4.0).color(Color::WHITE).looping(rune_motion::LoopSpec::rotation(1.5)))
+            .child(el().key("sway").absolute(50.0, 10.0).size(16.0, 16.0).fill(Color::WHITE).pixel_snap(false).sequence(Sequence::new(&SWAY).repeating().fps(15.0)))
+    }
+    let dt = 1.0 / 60.0;
+    let mut rt = Runtime::new((), view, (100.0, 40.0), Env::new(true, 1.0));
+    rt.wall_start = Some(crate::time::now());
+    rt.frame(0.0);
+    let width = |rt: &Runtime<()>| {
+        let sway = rt.core().tree.nodes.iter().position(|n| n.path.contains("sway")).expect("the sequence");
+        let at = rt.core().paint.keep.recs[sway].inst[0] as usize;
+        rt.core().instances[at].rect[2]
+    };
+    let (mut steps, mut samples) = (0, 0);
+    for frame in 1..=30 {
+        rt.wall_start = Some(crate::time::now() - std::time::Duration::from_secs_f64(frame as f64 * dt));
+        let was = width(&rt);
+        match rt.core_mut().loop_step(dt) {
+            Ok(patched) => {
+                assert_eq!(patched.len(), 1, "frame {frame}: the spinner alone");
+                assert_eq!(width(&rt), was, "frame {frame}: the sequence holds");
+                steps += 1;
+            }
+            Err(why) => {
+                assert_eq!(why, "a paced loop due", "frame {frame}");
+                rt.frame(dt);
+                assert_ne!(width(&rt), was, "frame {frame}: the sequence moves");
+                samples += 1;
+            }
+        }
+    }
+    assert!((6..=10).contains(&samples) && steps + samples == 30, "steps {steps}, samples {samples}");
+
+    let mut checked = Runtime::new((), view, (100.0, 40.0), Env::new(true, 1.0));
+    checked.frame(0.0);
+    let mut compared = 0;
+    for frame in 1..=12 {
+        if checked.core_mut().loop_step_checked(dt) == Err("checked against an ordinary frame") { compared += 1; }
+        checked.frame(dt);
+        assert!(checked.core_mut().loop_checked().is_none_or(|(differ, _)| differ == 0), "frame {frame}: nothing but the held loop differs");
+    }
+    assert!(compared > 0);
+}
+
 /// A sliding window that starts and ends wholly outside its clip draws nothing there, and keeps
 /// the step for what does move; the frame it comes in or goes out is an ordinary one.
 #[test]

@@ -678,7 +678,7 @@ impl RuntimeCore {
                 }
             };
             if self.frame.live.visible() && base_opacity >= 1.0 / 255.0 && !self.reduced_motion && loop_vis {
-                self.motion.schedule_loop_wake(&mut self.paint, &self.scene, self.clock, self.time_scale, node_id, lnow, now, &mut ambient);
+                self.motion.schedule_loop_wake(&mut self.paint, &self.scene, self.clock, self.time_scale, (i, node_id), lnow, now, &mut ambient);
             }
 
             let layers::LayerScope {

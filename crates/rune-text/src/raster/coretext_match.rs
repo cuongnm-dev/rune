@@ -4,7 +4,7 @@ use super::macos::smoothing::ApplePipeline;
 
 /// How glyphs are rasterised and placed: CoreGraphics' glyph pipeline (`On`, `Off`), DirectWrite
 /// (`DirectWrite`, `ClearType`), or GPU outline rendering (`Windfoil`, `WindfoilChromium`, `Slug`,
-/// `HintedGpu`, `Hinted`, `WindfoilRgb`). Set app-wide with `App::font_smoothing`, or at run time
+/// `HintedGpu`, `Hinted`, `WindfoilRgb`, `HintedRgb`). Set app-wide with `App::font_smoothing`, or at run time
 /// with `Tx::set_font_smoothing`, which redraws with glyphs rasterised for the new mode.
 ///
 /// The default is [`FontSmoothing::On`] on macOS and in a Mac's browser, and
@@ -70,6 +70,12 @@ pub enum FontSmoothing {
     /// blended channel by channel, as Chromium draws text on an opaque background. Inside layers,
     /// and where the GPU can't blend that way, it draws as `DirectWrite`.
     ClearType,
+    /// `HintedGpu` per subpixel: FreeType's light autohint (heights on the pixel grid, widths as
+    /// designed) with Windfoil's box over each third of a pixel, blended channel by channel. What
+    /// Chromium and Firefox draw on Linux by default (`hintslight` with `rgba`); unlike
+    /// `ClearType` it grid-fits faces that carry no hints (Inter), which DirectWrite leaves soft.
+    /// Inside layers, and where the GPU can't blend that way, it draws as `HintedGpu`.
+    HintedRgb,
 }
 
 impl Default for FontSmoothing {
@@ -200,6 +206,7 @@ impl FontSmoothing {
             FontSmoothing::HintedGpu => chromium(Coverage::Box, OutlineHint::Auto, false),
             FontSmoothing::Hinted => chromium(Coverage::Box, OutlineHint::Auto, true),
             FontSmoothing::WindfoilRgb => chromium(Coverage::Rgb, OutlineHint::DirectWrite, false),
+            FontSmoothing::HintedRgb => chromium(Coverage::Rgb, OutlineHint::Auto, false),
             FontSmoothing::On | FontSmoothing::Off | FontSmoothing::DirectWrite | FontSmoothing::ClearType => return None,
         })
     }
@@ -213,6 +220,7 @@ impl FontSmoothing {
             FontSmoothing::HintedGpu => 3,
             FontSmoothing::Hinted => 4,
             FontSmoothing::WindfoilRgb => 5,
+            FontSmoothing::HintedRgb => 6,
             FontSmoothing::On | FontSmoothing::Off | FontSmoothing::DirectWrite | FontSmoothing::ClearType => return None,
         };
         Some(crate::atlas::glyph_emit::WINDFOIL_KEY | n)
@@ -220,7 +228,7 @@ impl FontSmoothing {
 
     /// Whether it draws subpixel masks, three coverages a pixel.
     pub(crate) fn lcd(self) -> bool {
-        matches!(self, FontSmoothing::WindfoilRgb | FontSmoothing::ClearType)
+        matches!(self, FontSmoothing::WindfoilRgb | FontSmoothing::HintedRgb | FontSmoothing::ClearType)
     }
 
     /// What a subpixel mode draws as while subpixel text can't draw here (`lcd_ok` false): its
@@ -229,6 +237,7 @@ impl FontSmoothing {
         match self {
             FontSmoothing::WindfoilRgb if !lcd_ok => FontSmoothing::WindfoilChromium,
             FontSmoothing::ClearType if !lcd_ok => FontSmoothing::DirectWrite,
+            FontSmoothing::HintedRgb if !lcd_ok => FontSmoothing::HintedGpu,
             mode => mode,
         }
     }

@@ -472,11 +472,12 @@ pub(crate) fn parse_font_smoothing(v: &str) -> Result<crate::FontSmoothing, Stri
         "windfoil-rgb" | "windfoilrgb" => Ok(FontSmoothing::WindfoilRgb),
         "slug" => Ok(FontSmoothing::Slug),
         "hinted-gpu" | "hintedgpu" => Ok(FontSmoothing::HintedGpu),
+        "hinted-rgb" | "hintedrgb" => Ok(FontSmoothing::HintedRgb),
         "hinted" => Ok(FontSmoothing::Hinted),
         "direct-write" | "directwrite" => Ok(FontSmoothing::DirectWrite),
         "clear-type" | "cleartype" => Ok(FontSmoothing::ClearType),
         _ => Err(format!(
-            "--font-smoothing is on, off, windfoil, windfoil-chromium, windfoil-rgb, slug, hinted-gpu, hinted, direct-write or clear-type: {v}"
+            "--font-smoothing is on, off, windfoil, windfoil-chromium, windfoil-rgb, slug, hinted-gpu, hinted-rgb, hinted, direct-write or clear-type: {v}"
         )),
     }
 }

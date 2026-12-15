@@ -339,6 +339,7 @@ fn font_smoothing_flag_parses_all_modes_and_rejects_unknown() {
         ("WindfoilRgb", FontSmoothing::WindfoilRgb),
         ("slug", FontSmoothing::Slug),
         ("hinted-gpu", FontSmoothing::HintedGpu),
+        ("hinted-rgb", FontSmoothing::HintedRgb),
         ("HintedGpu", FontSmoothing::HintedGpu),
         ("hinted", FontSmoothing::Hinted),
         ("direct-write", FontSmoothing::DirectWrite),

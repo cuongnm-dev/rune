@@ -44,12 +44,13 @@ pub(crate) fn note_outlines(support: Outlines) {
 
 impl FontSmoothing {
     /// Every mode, in the order a setting lists them.
-    pub const ALL: [FontSmoothing; 10] = [
+    pub const ALL: [FontSmoothing; 11] = [
         FontSmoothing::Windfoil,
         FontSmoothing::WindfoilChromium,
         FontSmoothing::Slug,
         FontSmoothing::WindfoilRgb,
         FontSmoothing::HintedGpu,
+        FontSmoothing::HintedRgb,
         FontSmoothing::Hinted,
         FontSmoothing::DirectWrite,
         FontSmoothing::ClearType,
@@ -64,7 +65,7 @@ impl FontSmoothing {
         match self {
             FontSmoothing::DirectWrite if !cfg!(target_os = "windows") => SmoothingSupport::No("DirectWrite is Windows only"),
             FontSmoothing::ClearType if !cfg!(target_os = "windows") => SmoothingSupport::No("ClearType is Windows only"),
-            FontSmoothing::WindfoilRgb | FontSmoothing::ClearType if no_dual || outlines_out => {
+            FontSmoothing::WindfoilRgb | FontSmoothing::HintedRgb | FontSmoothing::ClearType if no_dual || outlines_out => {
                 SmoothingSupport::Fallback("This GPU can't blend subpixel text (dual-source blending), so it draws grayscale")
             }
             FontSmoothing::Slug if outlines_out => SmoothingSupport::No("Slug draws on the GPU, and this renderer can't build its shader"),

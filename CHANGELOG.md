@@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that 
 
 ## dev
 
+- **Text: `FontSmoothing::HintedRgb`, light-autohinted subpixel text.** FreeType's light autohint (skrifa `Engine::Auto`, `SmoothMode::Light`: heights and baselines on the pixel grid, widths as designed) with Windfoil's box coverage per third of a pixel, blended by channel; `HintedGpu` grayscale inside layers and where the GPU lacks dual-source blending. Chromium's and Firefox's default on Linux (`hintslight` + `rgba`). DirectWrite has no autohinter, so `ClearType` leaves an unhinted face (Inter) soft across two pixel rows; on the AI Studio session scene the share of a chat line's ink in half-lit rows fell from 7.1-9.8 % (`ClearType`) to 6.3-7.4 % at 100, 125 and 150 %, light and dark, with the same colour fringe. `--font-smoothing hinted-rgb`. Existing modes are unchanged.
+
 - Hot reload (`rune/hot`, `rune dev`, and `scripts/rune-dev`): allow value-only `const` edits (primitives, `&str`, fixed arrays, slices, tuples, and literal values in pure value constructors when not used in layout/type/discriminant/`const fn`/`static` contracts) to patch live without a restart, and re-run `AppSpec::setup` / `OverlaySpec::setup` through the patch table on each live edit before the view recommits.
 
 - Added application-controlled playback (`AnimPlayback`, `AnimLoop`, `PlaybackClock`) for animated monochrome SVG icons via `El::icon_playback`, `El::icon_progress`, `El::live_icon_progress` (120 Hz `Live<f32>` scrubbing with `Tx::live_only()`), `InlineIcon::playback`/`progress`, and `PillStyle::icon_playback`/`icon_progress`, composing with `AnimRate` and respecting reduced motion.

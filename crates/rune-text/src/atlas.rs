@@ -204,7 +204,7 @@ pub struct GlyphQuad {
     pub color: u32,
     /// A glyph drawn straight from its outline instead of the atlas (`uv` unused).
     pub outline: Option<super::Outline>,
-    /// A subpixel mask, three texels a pixel (`FontSmoothing::WindfoilRgb`, `ClearType`).
+    /// A subpixel mask, three texels a pixel (`FontSmoothing::WindfoilRgb`, `HintedRgb`, `ClearType`).
     pub lcd: bool,
 }
 

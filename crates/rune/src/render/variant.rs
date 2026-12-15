@@ -81,7 +81,7 @@ pub(super) fn dual_wgsl() -> Option<String> {
 }
 
 /// Windfoil's subpixel pipeline for the window, built the first frame text draws subpixel masks
-/// (`FontSmoothing::WindfoilRgb`, `ClearType`) on a Windfoil renderer whose device blends by a
+/// (`FontSmoothing::WindfoilRgb`, `HintedRgb`, `ClearType`) on a Windfoil renderer whose device blends by a
 /// second output. Layers keep the plain pipeline, so text in them draws grayscale.
 pub(super) enum Lcd {
     Unbuilt,

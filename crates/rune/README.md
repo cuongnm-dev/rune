@@ -201,7 +201,7 @@ Parley shapes and wraps text (two-tier shape + line-break cache so width resizes
 reshaping). Default `FontSmoothing` is `On` (CoreGraphics pipeline port with ppem-dependent
 subpixel steps and dilation) on macOS and Mac browsers, and `WindfoilChromium` (GPU outline box
 coverage with Skia text gamma) elsewhere; `Off`, `DirectWrite`, `Windfoil`, `Slug`, `HintedGpu`,
-`Hinted`, `WindfoilRgb`, and `ClearType` are selectable via `App::font_smoothing` or
+`Hinted`, `WindfoilRgb`, `HintedRgb`, and `ClearType` are selectable via `App::font_smoothing` or
 `Tx::set_font_smoothing`.
 
 `TextEdit` (`crates/rune-edit`) provides single-line, multi-line, and rich text editing (inline

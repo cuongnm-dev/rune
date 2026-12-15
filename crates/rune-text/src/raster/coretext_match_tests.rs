@@ -180,6 +180,7 @@ fn linux_grayscale_and_outline_modes_take_linux_gamma_while_windows_and_apple_ke
         FontSmoothing::HintedGpu,
         FontSmoothing::Hinted,
         FontSmoothing::WindfoilRgb,
+        FontSmoothing::HintedRgb,
     ];
 
     // Linux (neither apple nor windows): Off and every Chromium-weight outline mode take LINUX_GAMMA.

@@ -814,16 +814,12 @@ impl<S: 'static> HostRuntime<S> {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn text_idle_owed(&self) -> bool {
-        Tx::prepare_owed::<S>()
+        Tx::prepare_owed::<S>() || self.core().ahead_owed()
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn text_idle_turn(&mut self) -> bool {
-        if Tx::prepare_owed::<S>() {
-            self.with_runtime_mut(Runtime::text_idle_turn)
-        } else {
-            false
-        }
+        self.text_idle_owed() && self.with_runtime_mut(Runtime::text_idle_turn)
     }
 
     pub(crate) fn with_runtime_mut<R>(&mut self, f: impl FnOnce(&mut Runtime<S>) -> R) -> R {

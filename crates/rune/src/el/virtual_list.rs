@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::El;
 use crate::runtime::HashSet;
 
+mod ahead;
 mod append;
 mod axis;
 mod heights;
@@ -121,6 +122,8 @@ pub(crate) struct VirtualList {
     pub mounted: Option<Mounted>,
     /// What the last pass that built the rows read building them.
     pub row_reads: crate::memo::Reads,
+    /// The rows laid out ahead of the window between frames.
+    pub(crate) ahead: ahead::Ahead,
     /// Debug-only: this list took the `virtual_rows_append_only` fast path since its last full
     /// rekey, so newly mounted old rows check their key against `RowSource::key`.
     #[cfg(debug_assertions)]
@@ -683,6 +686,7 @@ impl VirtualList {
         }
         end = end.max(start);
         self.place(start..end);
+        self.forget_far_ahead(offset);
     }
 
     /// Keeps the items mounted now (clamped to the list), sets the anchor for `offset` as
@@ -705,6 +709,7 @@ impl VirtualList {
         self.before = self.prefix(start);
         self.after = if start < end { total - self.row_end(end) } else { total - self.before };
         self.pinned_header = if self.uses_growth_rows() { self.compute_pinned_header() } else { None };
+        self.ahead.mounted(&self.keys[self.range.clone()]);
     }
 
     fn anchor_at(&self, offset: f32) -> Option<(String, f32)> {
@@ -803,6 +808,9 @@ impl VirtualList {
         end.saturating_sub(start) - mounted
     }
 }
+
+#[cfg(test)]
+mod ahead_tests;
 
 #[cfg(test)]
 mod axis_tests;

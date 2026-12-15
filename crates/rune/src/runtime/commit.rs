@@ -342,6 +342,8 @@ impl CommitState {
         self.visible_fired.rest();
         *self.ring_owners.get_mut() = RingOwners::default();
         shrink_set(&mut self.mounted_seen, 64);
+        // The rest dropped the rows laid out ahead with every other layout off screen.
+        for v in self.virtuals.values_mut() { v.ahead.clear(); }
         shrink_map(&mut self.virtuals, 16);
         self.virtual_items.rest();
         shrink_set(&mut self.virtual_culled, 16);

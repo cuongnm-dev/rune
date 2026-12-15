@@ -192,7 +192,7 @@ fn dynamic_ok_with(rt: &RuntimeCore, ctx: &ScanCtx, i: usize, ranged: &[bool]) -
         let id = rt.tree.nodes[i].id;
         if (ctx.has_reveals && rt.motion.reveal_fading(id))
             || (ctx.has_loops && rt.motion.has_loop(id))
-            || (ctx.has_static_scales && rt.paint.static_scales.contains_key(&id))
+            || (ctx.has_static_scales && !rt.paint.scale_rests(id, rt.t))
         {
             return false;
         }
@@ -302,7 +302,7 @@ pub(super) fn dynamic_ok(rt: &RuntimeCore, i: usize, ranged: &[bool]) -> bool {
     let id = rt.tree.nodes[i].id;
     (!rt.motion.reveal_fading(id))
         && (rt.motion.loops_is_empty() || !rt.motion.has_loop(id))
-        && (rt.paint.static_scales.is_empty() || !rt.paint.static_scales.contains_key(&id))
+        && (rt.paint.static_scales.is_empty() || rt.paint.scale_rests(id, rt.t))
         && (!rt.scroll.requests.has_keeps() || rt.scroll.hold_of(&rt.tree.nodes[i].path).is_none())
         && (rt.scene.exiting().is_empty() || !rt.subtree_exiting(i))
 }

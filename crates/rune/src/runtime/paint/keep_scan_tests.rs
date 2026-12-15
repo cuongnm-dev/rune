@@ -289,7 +289,7 @@ fn folded_layer_descendants_never_copy_independently_while_owner_stays_keepable(
 fn a_live_posed_part_is_copied_at_rest_and_painted_while_it_moves() {
     use crate::{Live, Spring};
     #[derive(Clone)]
-    struct Rig { offset: Live<[f32; 2]>, turn: Live<f32>, width: Live<f32>, opacity: Live<f32> }
+    struct Rig { offset: Live<[f32; 2]>, turn: Live<f32>, width: Live<f32>, opacity: Live<f32>, scale: Live<f32> }
     fn view(s: &Rig, _: &mut Cx<Rig>) -> El {
         let part = |key: &'static str| el().key(key).size(24.0, 12.0).fill(Color::WHITE);
         col().w_full().h_full().padding(8.0)
@@ -298,10 +298,11 @@ fn a_live_posed_part_is_copied_at_rest_and_painted_while_it_moves() {
                 .child(part("moved").live_offset(&s.offset))
                 .child(part("turned").live_rotation(&s.turn))
                 .child(part("squashed").live_w_frac(s.width.smooth(Spring::new(0.25, 0.0))))
-                .child(part("faded").live_opacity(&s.opacity)))
+                .child(part("faded").live_opacity(&s.opacity))
+                .child(part("swollen").live_scale(&s.scale)))
     }
     let dt = 1.0 / 60.0;
-    let rig = || Rig { offset: Live::new([0.0, 0.0]), turn: Live::new(0.2), width: Live::new(1.0), opacity: Live::new(0.7) };
+    let rig = || Rig { offset: Live::new([0.0, 0.0]), turn: Live::new(0.2), width: Live::new(1.0), opacity: Live::new(0.7), scale: Live::new(0.9) };
     let make = |r: &Rig| {
         let mut rt = Runtime::new(r.clone(), view, (160.0, 160.0), Env::new(true, 2.0));
         rt.set_paint_keep_strict(true);
@@ -314,11 +315,12 @@ fn a_live_posed_part_is_copied_at_rest_and_painted_while_it_moves() {
     let kept = |rt: &Runtime<Rig>, key: &str| rt.core().paint.keep.clean[idx(rt, key)];
     assert!(kept(&rt, "rig"), "a rig at rest is copied whole");
 
-    let moves: [(&str, fn(&Rig) -> bool); 4] = [
+    let moves: [(&str, fn(&Rig) -> bool); 5] = [
         ("moved", |r| r.offset.set([5.0, 3.0])),
         ("turned", |r| r.turn.set(0.6)),
         ("squashed", |r| r.width.set(0.5)),
         ("faded", |r| r.opacity.set(0.3)),
+        ("swollen", |r| r.scale.set(1.2)),
     ];
     for (key, go) in moves {
         assert!(go(&r), "{key}: a new value");

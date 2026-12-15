@@ -17,6 +17,16 @@ pub(in crate::runtime) enum ScaleSettle {
 pub(in crate::runtime) struct AnotherFrame;
 
 impl ScaleSettle {
+    /// Its scale holds and the settling window after its last change is over: paint at `now` reads
+    /// what it read last frame.
+    #[inline]
+    pub(in crate::runtime) fn rests(&self, now: f64) -> bool {
+        match *self {
+            Self::Still(_) => true,
+            Self::Settling { since, .. } => now - since >= STATIC_SCALE_SETTLE,
+        }
+    }
+
     /// Paint samples the animation clock, not a wall-clock deadline. Continue to
     /// request frames during the interval, including when the clock is slowed.
     #[inline]

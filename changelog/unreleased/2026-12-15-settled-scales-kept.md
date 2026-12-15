@@ -1,0 +1,1 @@
+- Paint keep copies a subtree whose tracked scale (`El::live_scale`, a static scale that changed) has settled, instead of painting it again in every later full frame.

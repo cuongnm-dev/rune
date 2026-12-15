@@ -545,6 +545,13 @@ impl PaintState {
         }
     }
 
+    /// Node `id`'s tracked scale neither changes nor settles at `now` (animation seconds). Paint
+    /// keep may copy it then: a change names the node in the scene's list, or rebuilds it.
+    #[inline]
+    pub(in crate::runtime) fn scale_rests(&self, id: NodeId, now: f64) -> bool {
+        self.static_scales.get(&id).is_none_or(|s| s.rests(now))
+    }
+
     #[inline]
     pub(in crate::runtime) fn record_static_scale_target(&mut self, id: NodeId, target: f32) {
         self.static_scales.insert(id, ScaleSettle::Still(target));

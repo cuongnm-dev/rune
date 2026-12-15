@@ -1,0 +1,1 @@
+- Tab from an element outside the Tab order (`tab_index(-1)`) goes on to the next control in order instead of jumping to one with a positive `tab_index`; select-all and copy on selectable text rebuild no view, so a long virtual list builds only the rows at the selection's ends; and a stepped `Cycle` is due exactly at its frame rate.

@@ -582,7 +582,14 @@ pub(super) fn submit_and_present_window(
     #[cfg(target_os = "linux")]
     crate::window::linux::handover::handed(l, gpu, readback);
     #[cfg(target_os = "windows")]
-    l.native.slot.presented();
+    {
+        l.native.slot.presented();
+        let window = &l.window;
+        l.native.slot.paced(host.app.rt().scrolling(), crate::time::now(), || {
+            let mhz = window.current_monitor()?.refresh_rate_millihertz().filter(|mhz| *mhz > 0)?;
+            Some(std::time::Duration::from_secs_f64(1000.0 / f64::from(mhz)))
+        });
+    }
     #[cfg(target_os = "windows")]
     if (host.frame_presented.wanted() || host.app.rt().has_pending_after_presented())
         && !gpu.is_lost()

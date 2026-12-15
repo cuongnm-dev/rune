@@ -205,6 +205,49 @@ mod win32 {
         assert_eq!(slot.take(Some(manual.0), || {}), Take::Draw);
     }
 
+    /// A swap chain for two frames, as a window's: the compositor `shows` one by a release.
+    #[test]
+    fn slot_holds_two_frames_only_while_a_scroll_is_late() {
+        let sem = Semaphore::new(2, 64);
+        let mut slot = Slot::default();
+        let period = || Some(Duration::from_millis(10));
+        let start = crate::time::now();
+        let at = |ms| start + Duration::from_millis(ms);
+
+        // On time, one frame: the second one's room is held back.
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Draw);
+        slot.presented();
+        slot.paced(true, at(0), period);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Later, "a window that keeps up holds one frame");
+        slot.room = super::super::Room::Owed { timeouts: 0, probes: 0 };
+        sem.release(1);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Draw);
+
+        // A late frame gives that room to the next one, and the one after waits.
+        slot.presented();
+        slot.paced(true, at(20), period);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Draw, "the frame after a late one starts at once");
+        slot.presented();
+        slot.paced(true, at(24), period);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Later, "two frames fill it");
+        slot.room = super::super::Room::Owed { timeouts: 0, probes: 0 };
+        sem.release(1);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Draw);
+
+        // The scroll ends with both frames queued: the next waits until both are shown.
+        slot.presented();
+        slot.paced(false, at(34), period);
+        sem.release(1);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Later, "the second frame's room is taken back");
+        slot.room = super::super::Room::Owed { timeouts: 0, probes: 0 };
+        sem.release(1);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Draw);
+        slot.presented();
+        slot.paced(false, at(44), period);
+        assert_eq!(slot.take(Some(sem.0), || {}), Take::Later, "one frame again");
+        slot.reset();
+    }
+
     #[test]
     fn slot_clears_state_on_explicit_reset_failed_reconfigure_or_lost_waitable() {
         let unsignalled = Event::new(false);

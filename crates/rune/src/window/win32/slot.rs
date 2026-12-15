@@ -1,6 +1,7 @@
 //! Windows: when a window's or an overlay's swap chain can take its next frame. It holds at most
-//! one frame the compositor hasn't shown (`FRAME_LATENCY`), and its waitable object is signalled
-//! when it can take another. wgpu doesn't wait on it
+//! one frame the compositor hasn't shown, or two while a window's scroll falls behind (`depth`),
+//! and its waitable object, a semaphore that counts the frames it has room for, is signalled when
+//! it can take another. At one frame, every count past the next frame's is held back. wgpu doesn't wait on it
 //! (`Dx12UseFrameLatencyWaitableObject::DontWait`): a frame that blocked in `acquire` would be
 //! built from the input that came before the wait, and the input that came during it would wait a
 //! frame more. Instead a surface that wants a frame while the swap chain is full asks a
@@ -14,6 +15,8 @@
 use std::ffi::c_void;
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicU8, Ordering};
+#[cfg(target_os = "windows")]
+use std::time::Duration;
 
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::{
@@ -23,6 +26,11 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, RegisterWaitForSingleObject, UnregisterWaitEx, WT_EXECUTEINWAITTHREAD, WT_EXECUTEONLYONCE, WaitForSingleObject,
 };
+
+#[cfg(target_os = "windows")]
+use super::depth::{Depth, DepthEffect, DepthEvent};
+#[cfg(target_os = "windows")]
+use crate::time::Instant;
 
 /// How long one registered thread-pool wait lasts before waking the loop to re-check GPU and
 /// swap-chain liveness. A timeout alone does not grant a draw: a saturated GPU can hold a healthy
@@ -72,7 +80,15 @@ pub(crate) fn run_wake_guarded(wake: &(dyn Fn() + Send)) -> bool {
 /// One surface's swap chain, as the next frame sees it: an app window's or an overlay's.
 #[cfg(target_os = "windows")]
 #[derive(Default)]
-pub(crate) enum Slot {
+pub(crate) struct Slot {
+    room: Room,
+    depth: Depth,
+}
+
+/// Whether the swap chain has room for the next frame.
+#[cfg(target_os = "windows")]
+#[derive(Default)]
+enum Room {
     /// No frame of ours is queued (none yet, swap chain was reset/replaced, or its waitable
     /// object signalled).
     #[default]
@@ -120,7 +136,7 @@ pub(crate) enum CameBack {
 impl Slot {
     /// Whether a thread-pool wait is currently registered for swap-chain room.
     pub(crate) fn waiting(&self) -> bool {
-        matches!(self, Slot::Waiting { .. })
+        matches!(self.room, Room::Waiting { .. })
     }
 
     /// Takes room on `surface`'s swap chain, polling or waiting on its DX12 waitable object.
@@ -137,64 +153,102 @@ impl Slot {
     }
 
     pub(crate) fn take_with_timeout(&mut self, waitable: Option<HANDLE>, timeout_ms: u32, wake: impl Fn() + Send + 'static) -> Take {
-        match self {
-            Slot::Free | Slot::Probing { .. } => Take::Draw,
+        if self.depth == Depth::Settling && let Some(object) = waitable {
+            self.withhold(object);
+        }
+        match &self.room {
+            Room::Free | Room::Probing { .. } => {
+                if let Some(object) = waitable {
+                    self.hold_back(object);
+                }
+                Take::Draw
+            }
             // A resize configures the same swap chain again (`ResizeBuffers`): its kernel
             // semaphore and count survive even though wgpu closes its old handle and fetches a new
             // one, so a wait registered on a duplicated handle still wakes, and a frame owed
             // before the configure still waits after it. Only a replaced or lost swap chain starts
             // afresh (`reset`, or `waitable` disappearing).
-            Slot::Waiting { .. } => {
+            Room::Waiting { .. } => {
                 if waitable.is_some() {
                     Take::Later
                 } else {
-                    *self = Slot::Free;
+                    self.room = Room::Free;
                     Take::Draw
                 }
             }
-            Slot::Owed { timeouts, probes } => {
+            Room::Owed { timeouts, probes } => {
                 let (timeouts, probes) = (*timeouts, *probes);
                 let Some(object) = waitable else {
-                    *self = Slot::Free;
+                    self.room = Room::Free;
                     return Take::Draw;
                 };
                 // SAFETY: the swap chain's live object; a zero timeout only polls it (and takes its
                 // count when it's signalled).
                 match unsafe { WaitForSingleObject(object, 0) } {
                     WAIT_OBJECT_0 => {
-                        // A frame drawn without taking the count (after `reset`, or a fallback
-                        // probe) leaves a surplus count in the semaphore: drain them so later
-                        // frames keep waiting for the compositor. Bounded in case the handle is
-                        // not a semaphore.
-                        for _ in 0..MAX_DRAIN {
-                            // SAFETY: `object` is the swap chain's live waitable handle; zero
-                            // timeout polls without blocking.
-                            if unsafe { WaitForSingleObject(object, 0) } != WAIT_OBJECT_0 {
-                                break;
-                            }
-                        }
-                        *self = Slot::Free;
+                        self.hold_back(object);
+                        self.room = Room::Free;
                         Take::Draw
                     }
                     WAIT_TIMEOUT => match Wait::register(object, timeout_ms, Box::new(wake)) {
                         Some(wait) => {
-                            *self = Slot::Waiting { wait, timeouts, probes };
+                            self.room = Room::Waiting { wait, timeouts, probes };
                             Take::Later
                         }
                         // No thread-pool wait: draw, and let `acquire` find what it finds.
                         None => {
-                            *self = Slot::Free;
+                            self.room = Room::Free;
                             Take::Draw
                         }
                     },
                     // `WAIT_FAILED` or `WAIT_ABANDONED`: handle is no longer valid; let acquire
                     // inspect the surface rather than looping on a dead waitable object.
                     _ => {
-                        *self = Slot::Free;
+                        self.room = Room::Free;
                         Take::Draw
                     }
                 }
             }
+        }
+    }
+
+    /// Takes every count left in the swap chain's semaphore, so it holds one frame: the second
+    /// frame's room (`FRAME_LATENCY`), and the surplus of a frame drawn without taking a count
+    /// (after `reset`, or a fallback probe). Bounded in case the handle is not a semaphore.
+    fn hold_back(&self, object: HANDLE) {
+        match self.depth {
+            Depth::One | Depth::Watching { .. } => {}
+            Depth::Two | Depth::Settling => return,
+        }
+        for _ in 0..MAX_DRAIN {
+            // SAFETY: `object` is the swap chain's live waitable handle; zero timeout polls
+            // without blocking.
+            if unsafe { WaitForSingleObject(object, 0) } != WAIT_OBJECT_0 {
+                break;
+            }
+        }
+    }
+
+    /// Keeps the first count that comes as the one held back, so the next frame waits for
+    /// another. At rest both are there and it draws at once.
+    fn withhold(&mut self, object: HANDLE) {
+        match self.room {
+            // The count in hand.
+            Room::Free => self.room = Room::Owed { timeouts: 0, probes: 0 },
+            // SAFETY: as in `hold_back`.
+            Room::Owed { .. } if unsafe { WaitForSingleObject(object, 0) } == WAIT_OBJECT_0 => {}
+            // None yet (or a probe draw, which has none): the next take looks again.
+            Room::Owed { .. } | Room::Waiting { .. } | Room::Probing { .. } => return,
+        }
+        self.depth_step(DepthEvent::Withheld);
+    }
+
+    fn depth_step(&mut self, event: DepthEvent) {
+        let (depth, effect) = self.depth.step(event);
+        self.depth = depth;
+        match effect {
+            DepthEffect::None => {}
+            DepthEffect::Release => self.room = Room::Free,
         }
     }
 
@@ -203,28 +257,28 @@ impl Slot {
     /// and re-arms the wait, granting at most exponentially backed-off probe draws if the object
     /// never signals. Stale wakes (while the active wait is still pending) are ignored.
     pub(crate) fn came_back(&mut self) -> CameBack {
-        let Slot::Waiting { wait, timeouts, probes } = self else {
+        let Room::Waiting { wait, timeouts, probes } = &self.room else {
             return CameBack::Stale;
         };
         match wait.outcome() {
             WAIT_PENDING => CameBack::Stale,
             WAIT_SIGNALLED => {
-                *self = Slot::Free;
+                self.room = Room::Free;
                 CameBack::Ready
             }
             WAIT_TIMED_OUT => {
                 let next_timeouts = timeouts.saturating_add(1);
                 let probes = *probes;
                 if next_timeouts >= timeout_budget(probes) {
-                    *self = Slot::Probing { probes: probes.saturating_add(1) };
+                    self.room = Room::Probing { probes: probes.saturating_add(1) };
                     CameBack::Probe
                 } else {
-                    *self = Slot::Owed { timeouts: next_timeouts, probes };
+                    self.room = Room::Owed { timeouts: next_timeouts, probes };
                     CameBack::TimedOut
                 }
             }
             _ => {
-                *self = Slot::Free;
+                self.room = Room::Free;
                 CameBack::Ready
             }
         }
@@ -233,11 +287,21 @@ impl Slot {
     /// A frame was presented. Preserves consecutive fallback-probe count when the frame was
     /// granted as a timeout probe; resets it after any confirmed draw.
     pub(crate) fn presented(&mut self) {
-        let probes = match *self {
-            Slot::Probing { probes } => probes,
-            Slot::Free | Slot::Owed { .. } | Slot::Waiting { .. } => 0,
+        let probes = match self.room {
+            Room::Probing { probes } => probes,
+            Room::Free | Room::Owed { .. } | Room::Waiting { .. } => 0,
         };
-        *self = Slot::Owed { timeouts: 0, probes };
+        self.room = Room::Owed { timeouts: 0, probes };
+    }
+
+    /// The frame just `presented` was one of a scroll, or not. `period` reads the display's
+    /// refresh, asked for once a scroll.
+    pub(crate) fn paced(&mut self, scrolling: bool, now: Instant, period: impl FnOnce() -> Option<Duration>) {
+        self.depth_step(match self.depth {
+            _ if !scrolling => DepthEvent::Still,
+            Depth::One => period().map_or(DepthEvent::Still, |period| DepthEvent::Started { now, period }),
+            Depth::Watching { .. } | Depth::Two | Depth::Settling => DepthEvent::Scrolled { now },
+        });
     }
 
     /// The swap chain was configured in place (`ResizeBuffers`): on success it is the same swap
@@ -251,7 +315,7 @@ impl Slot {
 
     /// The swap chain was replaced or dropped: nothing of ours is queued on it.
     pub(crate) fn reset(&mut self) {
-        *self = Slot::Free;
+        *self = Self::default();
     }
 }
 

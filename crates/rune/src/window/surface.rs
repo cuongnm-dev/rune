@@ -89,11 +89,18 @@ mod present_mode_tests;
 #[path = "surface/wide_color_tests.rs"]
 mod wide_color_tests;
 
-/// Frames a window's swap chain may hold that the compositor hasn't shown. Windows: one, so a
-/// frame shows at the first composition after it's done, and the window waits for room itself
-/// (`slot`) rather than in `acquire`. Elsewhere two.
+/// Frames a window's swap chain may hold that the compositor hasn't shown. Windows waits for
+/// room itself (`win32::slot`) rather than in `acquire`, and holds one, so a frame shows at the
+/// first composition after it's done; the second is for a scroll that falls behind
+/// (`win32::depth`).
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const FRAME_LATENCY: u32 = if cfg!(target_os = "windows") { 1 } else { 2 };
+pub(crate) const FRAME_LATENCY: u32 = 2;
+
+/// Frames an overlay's swap chain may hold: as a window's, but on Windows always one.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const fn overlay_frame_latency(requested: Option<u32>) -> u32 {
+    if cfg!(target_os = "windows") { 1 } else { frame_latency(requested) }
+}
 
 /// Resolves an optional `frame_latency` request for a platform whose default is
 /// `default_latency`: only macOS honours `requested` (clamped to `1..=2`, where `1` = 2

@@ -268,7 +268,7 @@ impl OverlayCore {
             frame_callback_paced,
             wide_color: self.wide_color,
             vsync: self.vsync,
-            frame_latency: crate::window::frame_latency(self.frame_latency),
+            frame_latency: crate::window::overlay_frame_latency(self.frame_latency),
             prewarm_effects: self.prewarm_effects,
         };
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]

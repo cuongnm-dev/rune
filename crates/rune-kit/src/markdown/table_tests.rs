@@ -793,3 +793,28 @@ fn code_frame_overflows_against_the_prose_measure_that_caps_it() {
     assert_eq!(code_overflows(&nest("> ", &fence), base.clone()), [true], "in a quote, the measure caps it");
     assert_eq!(code_overflows(&fence, MarkdownStyle::neutral(true).text_width(1200.0).prose_center(true)), [false], "no measure, no cap");
 }
+
+#[test]
+fn a_breakout_table_is_as_wide_as_its_content_between_the_column_and_the_track() {
+    // Four columns break out, but only as far as their one-line widths need: a short table
+    // keeps the text column's edges, a wider one widens toward the track and stops there.
+    let width_of = |src: &str| {
+        let style = MarkdownStyle::neutral(true).text_width(400.0).breakout(100.0).table_breakout_columns(4).table_full_width(true).table_outline(Some(Color::BLACK));
+        let mut rt = Runtime::new(
+            (src.to_owned(), style),
+            |(doc, st): &(String, MarkdownStyle), _: &mut Cx<(String, MarkdownStyle)>| {
+                col().w(800.0).px(200.0).child(col().w(400.0).child(Markdown::new(doc.as_str()).scroll_wide(true).render(st).key("md")))
+            },
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        table_cards(&rt).first().copied().unwrap_or_else(|| panic!("a table in {src:?}"))[2]
+    };
+    let short = width_of("| a | b | c | d |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n");
+    assert!((short - 400.0).abs() < 1.0, "a short table fills the column, got {short}");
+    let mid = width_of("| Toolchain | Linux | macOS | Notes |\n|---|---|---|---|\n| 2026.1 | 38.9 s | 49.2 s | needs kiln doctor on macOS runners first |\n");
+    assert!(mid > 401.0 && mid < 599.0, "a wider table widens only as far as its content, got {mid}");
+    let long = width_of(&format!("| a | b | c | d |\n|---|---|---|---|\n| {} | 2 | 3 | 4 |\n", "word ".repeat(80)));
+    assert!((long - 600.0).abs() < 1.0, "a long table stops at the track, got {long}");
+}

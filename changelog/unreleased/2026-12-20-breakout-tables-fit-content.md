@@ -1,0 +1,1 @@
+- A table under `table_breakout_columns` is as wide as its columns on one line, between the text column and the `breakout` track, instead of always taking the whole track; while rows stream in it only grows. `TableFrame::room` is that table's own overhang.

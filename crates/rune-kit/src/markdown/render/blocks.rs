@@ -698,9 +698,9 @@ impl Renderer<'_> {
                     BlockMap::Table { head, rows } => (head.as_slice(), rows.as_slice()),
                     _ => (&[][..], &[][..]),
                 };
-                let broken = self.table_breakout(t, top_level);
+                let broken = self.table_breakout(t, pre.and_then(|p| p.table.as_deref()), top_level);
                 if self.table_frame.is_none() && self.table_rows.is_none() {
-                    let card = bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level), bidi::table_dir(t));
+                    let card = bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level, broken), bidi::table_dir(t));
                     return self.broken_out(card, broken);
                 }
                 // The table's lines of the source, from its cells' source spans.
@@ -719,7 +719,7 @@ impl Renderer<'_> {
                 } else {
                     (t, pre.and_then(|p| p.table.as_deref()), row_maps)
                 };
-                let card = bidi::directed(self.table(drawn, pre_t, head_maps, row_maps, top_level), bidi::table_dir(t));
+                let card = bidi::directed(self.table(drawn, pre_t, head_maps, row_maps, top_level, broken), bidi::table_dir(t));
                 let framed = match &self.table_frame {
                     Some(f) => f(card, &TableFrame { at, source: src.get(at..end).unwrap_or(""), rows: t.rows.len(), shown, open: t.open, room: self.breakout_room(broken) }),
                     None => card,

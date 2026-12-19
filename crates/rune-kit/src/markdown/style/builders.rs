@@ -244,11 +244,12 @@ impl MarkdownStyle {
         self.breakout = if room.is_finite() { room.max(0.0) } else { 0.0 };
         self
     }
-    /// A top-level table with at least `n` header columns takes the whole [`Self::breakout`]
-    /// width (the text column plus `room` a side), lays out in it and scrolls past it; one with
-    /// fewer stays in the column. Never by default. The count is fixed once the delimiter row
-    /// parses, so a table holds its width while rows stream in (rejected: deciding from its
-    /// cells' widths, which grow as it streams).
+    /// A top-level table with at least `n` header columns may widen into the [`Self::breakout`]
+    /// track: it is as wide as its columns on one line, never narrower than the text column and
+    /// never wider than the column plus `room` a side, and scrolls past that; one with fewer
+    /// stays in the column. Never by default. While rows stream in it only grows (its columns
+    /// take the widest settled row). Rejected: always taking the whole track, which left a
+    /// short four-column table far wider than the code block above it.
     pub fn table_breakout_columns(mut self, n: usize) -> Self {
         self.table_breakout_columns = n.max(1);
         self

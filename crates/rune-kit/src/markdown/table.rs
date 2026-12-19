@@ -302,12 +302,31 @@ impl Renderer<'_> {
         (top_level && self.s.breakout > 0.0 && want > text + 0.5).then(|| want.min(text + 2.0 * self.s.breakout))
     }
 
-    /// The width table `t` breaks out to ([`MarkdownStyle::table_breakout_columns`]).
-    pub(super) fn table_breakout(&self, t: &Table, top_level: bool) -> Option<f32> {
+    /// The width table `t` breaks out to ([`MarkdownStyle::table_breakout_columns`]): as wide as
+    /// its columns at their one-line widths, capped at the breakout track; `None` while that
+    /// fits the text column, where the table lays out at the column's width. While rows stream
+    /// in the width only grows, with no state kept: a column's natural width is the widest of
+    /// the header and the settled rows (`Renderer::columns`), and settled rows are only ever
+    /// appended, so the sum never falls (a high-water mark would add nothing).
+    pub(super) fn table_breakout(&self, t: &Table, pre: Option<&super::memo::PreTable>, top_level: bool) -> Option<f32> {
         let s = &self.s;
         let centred = s.prose_center && s.prose_width.is_some();
         let n = t.align.len().max(t.head.len()).max(1);
-        if !self.scroll_wide || centred || n < s.table_breakout_columns { None } else { self.breakout_width(f32::INFINITY, top_level) }
+        if !self.scroll_wide || centred || n < s.table_breakout_columns {
+            return None;
+        }
+        let content: f32 = self.columns(t, pre, n).natural.iter().sum::<f32>() + 2.0 * self.table_inset();
+        self.breakout_width(content, top_level)
+    }
+
+    /// The frame's inset around a table's cells: the frame's padding, or half a point inside an
+    /// outline.
+    fn table_inset(&self) -> f32 {
+        match (self.s.table_frame, self.s.table_outline) {
+            (Some(f), _) => f.pad.max(0.5),
+            (None, Some(_)) => 0.5,
+            (None, None) => 0.0,
+        }
     }
 
     /// How far a block `width` wide (from [`Self::breakout_width`]) overhangs each side of the
@@ -330,9 +349,10 @@ impl Renderer<'_> {
         }
     }
 
-    pub(super) fn table(&self, t: &Table, pre: Option<&super::memo::PreTable>, head_maps: &[SpanMap], row_maps: &[Vec<SpanMap>], top_level: bool) -> El {
+    /// Table `t`, `broken` the width it breaks out to ([`Self::table_breakout`] of the whole
+    /// table, so a table cut to its first rows keeps the width of all of them).
+    pub(super) fn table(&self, t: &Table, pre: Option<&super::memo::PreTable>, head_maps: &[SpanMap], row_maps: &[Vec<SpanMap>], top_level: bool, broken: Option<f32>) -> El {
         let s = &self.s;
-        let broken = self.table_breakout(t, top_level);
         // Only a top-level table under a prose measure centres and breaks out; one in a quote or
         // list stays flush at its indent, inside the measure that caps its container.
         let center = top_level && s.prose_center && s.prose_width.is_some();
@@ -342,10 +362,11 @@ impl Renderer<'_> {
         // Without an outline the corners stay square, so the rules run the full width, and no
         // border inset moves the cells off the text around the table. Either way columns too
         // wide to fit stop at the frame.
-        let (ring, fill, inset) = match (s.table_frame, s.table_outline) {
-            (Some(f), _) => (Some(f.ring), Some(f.fill), f.pad.max(0.5)),
-            (None, Some(outline)) => (Some(outline), None, 0.5),
-            (None, None) => (None, None, 0.0),
+        let inset = self.table_inset();
+        let (ring, fill) = match (s.table_frame, s.table_outline) {
+            (Some(f), _) => (Some(f.ring), Some(f.fill)),
+            (None, Some(outline)) => (Some(outline), None),
+            (None, None) => (None, None),
         };
         // A frame's ring is `box-shadow: inset 0 0 0 0.5px`, which keeps its fractional width;
         // an outline is a border, which snaps to whole device pixels.
@@ -364,8 +385,8 @@ impl Renderer<'_> {
             // Centred in a wider column, a table that fits the prose measure keeps that measure so
             // it lines up with the text above and below; one wider than it widens toward the
             // column and breaks out evenly on both sides before it has to scroll.
-            // Broken out, it fills its widened box, so its edges sit where the column count put
-            // them rather than where its content has got to.
+            // Broken out, it fills its widened box, which is as wide as its content up to the
+            // breakout track (`table_breakout`).
             let target = match (broken, s.prose_width.filter(|_| center)) {
                 (Some(b), _) => b,
                 (None, Some(pw)) => (total + 2.0 * inset).clamp(pw.min(text), text),

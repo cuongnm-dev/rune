@@ -397,6 +397,31 @@ fn widest_first_fixed_text_width_and_water_filling_math() {
 }
 
 #[test]
+fn fixed_scroll_wide_wrap_anywhere_wraps_long_code_instead_of_overflowing() {
+    // One long code span set the floor of its column, so every column sat at its narrowest and the
+    // table ran past a 500 pt column; under `wrap_anywhere` it wraps and short columns keep a line.
+    let src = concat!(
+        "| Item | Verdict | Evidence |\n",
+        "|---|---|---|\n",
+        "| Append-only file | holds | A: `writer_percentiles_use_recent_attempts_and_distinguish_missing_from_zero` ok |\n",
+    );
+    let style = MarkdownStyle::neutral(true).text_width(500.0).table_full_width(true).table_shrink(TableShrink::WidestFirst);
+    let one_line_h = by_text(&run_table(src, MarkdownStyle::neutral(true), 1600.0, false), "Append-only file").rect[3];
+    let mut rt = Runtime::new(
+        (src.to_owned(), style),
+        |(doc, st): &(String, MarkdownStyle), _: &mut Cx<(String, MarkdownStyle)>| {
+            col().w(500.0).child(Markdown::new(doc.as_str()).scroll_wide(true).wrap_anywhere(true).render(st).key("md"))
+        },
+        (600.0, 800.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    let right = rt.elements().into_iter().filter(|e| e.role == "cell").map(|e| e.rect[0] + e.rect[2]).fold(0.0f32, f32::max);
+    assert!(right <= 500.5, "cells must stay inside the 500 pt column, right edge {right}");
+    assert!((by_text(&rt, "Append-only file").rect[3] - one_line_h).abs() < 0.5, "short first column keeps one line");
+}
+
+#[test]
 fn new_table_style_fields_affect_hash_and_invalidate_cache() {
     const C: Color = Color { r: 0.4, g: 0.5, b: 0.6, a: 0.5 };
     let base = MarkdownStyle::neutral(true);

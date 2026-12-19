@@ -372,7 +372,13 @@ impl Renderer<'_> {
                 (None, None) => text,
             };
             let avail = (target - 2.0 * inset).max(0.0);
-            let widths = auto_layout(&cols.natural, &cols.fit, avail, s.table_full_width || broken.is_some(), s.table_shrink);
+            // Under `wrap_anywhere` a long word breaks, so it no longer sets its column's floor
+            // (CSS Text 3 `overflow-wrap: anywhere`: its break points count toward min-content,
+            // unlike `break-word`'s). The floor is the `table_min_column` cap the unfixed path
+            // uses; measured as unbreakable, one long code span froze every column at its
+            // narrowest and pushed the table past the column.
+            let floor = if self.wrap_anywhere { &cols.min } else { &cols.fit };
+            let widths = auto_layout(&cols.natural, floor, avail, s.table_full_width || broken.is_some(), s.table_shrink);
             let over = widths.iter().sum::<f32>() > avail + 0.5;
             (widths, over)
         });

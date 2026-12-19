@@ -677,3 +677,22 @@ fn multi_paragraph_layout_honors_and_invalidates_mono_tab_columns() {
     let x8_b = laid8.view().caret(line2_byte, parley::Affinity::Downstream, 1.0).x0 as f32;
     assert!((x2 - x2_b).abs() < 0.25 && (x8 - x8_b).abs() < 0.25);
 }
+
+#[test]
+fn inline_code_wraps_after_its_separators_before_mid_word() {
+    // "A:" then a long test name in a code span: the name breaks after a `_`, not inside a word,
+    // and every line ends where a part of the name ends (rustdoc's `<wbr>` after `_`).
+    const TEXT: &str = "A: latency_reports_no_percentiles_before_the_first_observation ok";
+    let mut ts = TextSystem::default();
+    let style = TextStyle::new(14.0, 400.0);
+    let spans = [Span::new(3, 62).mono()];
+    let opts = RichLayoutOptions::new().wrap_anywhere();
+    let l = ts.layout_rich_with(TEXT, &spans, style, 1.0, Some(200.0), opts);
+    let r = lines(&l);
+    assert!(r.len() >= 2, "the name wraps (got {r:?})");
+    assert!(TEXT[r[0].clone()].starts_with("A: latency_"), "A: stays with the name: {:?}", &TEXT[r[0].clone()]);
+    for w in r.windows(2) {
+        let end = w[0].end;
+        assert!(matches!(TEXT.as_bytes()[end - 1], b'_' | b' '), "line ends after a separator: {:?}", &TEXT[w[0].clone()]);
+    }
+}

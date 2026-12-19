@@ -15,6 +15,9 @@ pub struct LineBreakContext {
     pub before: char,
     /// The code point after the potential break.
     pub after: char,
+    /// The byte offset of `after` in the analyzed text, so an override can treat ranges of the
+    /// text differently (Rune: soft wrap opportunities inside inline code spans).
+    pub at: usize,
 }
 
 /// Line break opportunity override.
@@ -329,6 +332,7 @@ mod tests {
             before_before,
             before,
             after,
+            at: 0,
         }
     }
 

@@ -3,6 +3,9 @@
 pub(crate) mod box_decos;
 pub(crate) mod cache;
 pub(crate) mod case;
+mod code_wrap;
+#[cfg(test)]
+mod code_wrap_tests;
 pub(crate) mod cursor;
 pub(crate) mod decorations;
 pub(crate) mod hash;

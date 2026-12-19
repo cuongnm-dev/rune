@@ -791,6 +791,7 @@ pub(crate) fn analyze_text(
                     before_before: prev_prev_char,
                     before: prev,
                     after: ch,
+                    at: byte_pos,
                 });
                 if let Some(forced) = forced {
                     opportunity = forced;

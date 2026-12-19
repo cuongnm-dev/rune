@@ -11,7 +11,7 @@ index 68a28c1..c09da2b 100644
  libm = [
      "fontique/libm",
 diff --git a/src/analysis.rs b/src/analysis.rs
-index 7d871af..0b3c5ca 100644
+index 7d871af..aaad58b 100644
 --- a/src/analysis.rs
 +++ b/src/analysis.rs
 @@ -150,13 +150,43 @@ impl AnalysisDataSources {
@@ -129,7 +129,15 @@ index 7d871af..0b3c5ca 100644
              && is_grapheme_start
              && properties.needs_dictionary_word_break()
              && !has_word_dictionary(properties.script())
-@@ -808,7 +857,9 @@ pub(crate) fn analyze_text(
+@@ -742,6 +791,7 @@ pub(crate) fn analyze_text(
+                     before_before: prev_prev_char,
+                     before: prev,
+                     after: ch,
++                    at: byte_pos,
+                 });
+                 if let Some(forced) = forced {
+                     opportunity = forced;
+@@ -808,7 +858,9 @@ pub(crate) fn analyze_text(
          ));
      }
  
@@ -167,6 +175,28 @@ index 25aa622..fd44780 100644
              } else {
                  break;
              }
+diff --git a/src/break_overrides.rs b/src/break_overrides.rs
+index 88107b7..15f5656 100644
+--- a/src/break_overrides.rs
++++ b/src/break_overrides.rs
+@@ -15,6 +15,9 @@ pub struct LineBreakContext {
+     pub before: char,
+     /// The code point after the potential break.
+     pub after: char,
++    /// The byte offset of `after` in the analyzed text, so an override can treat ranges of the
++    /// text differently (Rune: soft wrap opportunities inside inline code spans).
++    pub at: usize,
+ }
+ 
+ /// Line break opportunity override.
+@@ -329,6 +332,7 @@ mod tests {
+             before_before,
+             before,
+             after,
++            at: 0,
+         }
+     }
+ 
 diff --git a/src/dictionary.rs b/src/dictionary.rs
 new file mode 100644
 index 0000000..5032d35

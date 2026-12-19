@@ -475,6 +475,19 @@ impl TextSystem {
         }
         let span_range = |s: &Span| (s.start as usize).min(text.len())..(s.end as usize).min(text.len());
         let given_map = SpanMap::new(spans.iter().zip(&span_spacing).filter_map(|(s, &v)| v.map(|v| (span_range(s), v))));
+        // Inline code wraps after its `_ / . : ,` runs before it breaks mid-word (`code_wrap`);
+        // the rest of the text keeps Chromium's breaks.
+        let mut code: Vec<std::ops::Range<usize>> = spans.iter().filter(|s| s.mono && s.start < s.end).map(span_range).collect();
+        code.sort_unstable_by_key(|r| r.start);
+        code.dedup_by(|next, prev| {
+            let merge = next.start <= prev.end;
+            prev.end = if merge { prev.end.max(next.end) } else { prev.end };
+            merge
+        });
+        let has_code = !code.is_empty();
+        let code_breaks = move |cx: parley::LineBreakContext| {
+            super::code_wrap::opportunity(&code, cx.before_before, cx.before, cx.after, cx.at).or_else(|| (parley::CHROMIUM_LINE_BREAK_OVERRIDE)(cx))
+        };
         // `exact` overrides the predicted spacing with each run's own, by byte range.
         type Spacings = [(std::ops::Range<usize>, f32)];
         let build = |lcx: &mut LayoutContext<Ink>, fcx: &mut FontContext, exact: &Spacings, widen: &Spacings, weights: &Spacings, fits: &Spacings, bold: &[(std::ops::Range<usize>, u32)]| {
@@ -483,7 +496,7 @@ impl TextSystem {
             // Lines break where Chromium breaks them: after every run of spaces, even before a
             // closing bracket or comma (UAX #14 LB13 forbids that), and by Blink's ASCII pair
             // table elsewhere, so "number }" wraps before "}" rather than before "number".
-            b.set_line_break_override(Some(parley::CHROMIUM_LINE_BREAK_OVERRIDE));
+            b.set_line_break_override(Some(if has_code { &code_breaks as &parley::LineBreakOverrideFn } else { parley::CHROMIUM_LINE_BREAK_OVERRIDE }));
             b.push_default(FontFamily::from(sans.as_slice()));
             b.push_default(StyleProperty::Locale(language));
             b.push_default(StyleProperty::FontSize(style.size));

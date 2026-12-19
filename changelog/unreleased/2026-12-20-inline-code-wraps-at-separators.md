@@ -1,0 +1,1 @@
+- Inline code of 40 bytes or more wraps after a run of `_`, `/`, `.`, `:` or `,` (rustdoc's `<wbr>` after `_` and `::`), so a long identifier or path breaks at its parts and a mid-word break under `wrap_anywhere` is the last resort; copied text is unchanged. `parley_engine`'s `LineBreakContext` gains `at`, the byte offset of `after` (`vendor/parley_engine.patch`).

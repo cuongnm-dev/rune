@@ -107,8 +107,9 @@ impl MarkdownStyle {
         self
     }
     /// Fences in a shell language (`bash`, `sh`, `shell`, `zsh`, `fish`, `console`,
-    /// `terminal`) on `fill` with a `border`, their text all in `text` with no syntax colours,
-    /// as a web page that styles a command apart from code.
+    /// `terminal`, PowerShell) on `fill` with a `border`, their text in `text`, as a web page
+    /// that styles a command apart from code. Only the command, its flags, strings, comments
+    /// and reserved words take syntax colours; paths and other arguments stay in `text`.
     pub fn shell_code(mut self, fill: Color, border: Color, text: Color) -> Self {
         self.shell = Some(ShellLook { fill, border, text });
         self

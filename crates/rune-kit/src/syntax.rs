@@ -38,6 +38,9 @@
 //! two commits drew, and others up to a memory budget), so rebuilding a view highlights nothing.
 
 mod paths;
+pub(crate) mod shell;
+#[cfg(test)]
+mod shell_tests;
 mod theme;
 
 use std::any::TypeId;

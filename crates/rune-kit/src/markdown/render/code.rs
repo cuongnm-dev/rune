@@ -248,8 +248,6 @@ pub(in crate::markdown) fn code_overflows_at(
     overflows
 }
 
-/// Shell languages, which [`MarkdownStyle::shell_code`] styles apart (`markdown.tsx`'s list).
-const SHELLS: [&str; 7] = ["bash", "sh", "shell", "zsh", "fish", "console", "terminal"];
 /// Plain-text fence names, which [`MarkdownStyle::plain_code_text`] colours as a fence with none.
 const PLAIN_TEXT: [&str; 4] = ["text", "txt", "plain", "plaintext"];
 
@@ -306,14 +304,24 @@ impl Renderer<'_> {
     pub(in crate::markdown) fn code(&self, code: &str, source: Option<&Source>, map: Option<&SpanMap>, wrapped: bool) -> El {
         let s = &self.s;
         let highlights = self.text_highlights_for(code, map);
-        let shell = s.shell.filter(|_| source.and_then(|src| src.lang.as_deref()).is_some_and(|l| SHELLS.iter().any(|sh| l.eq_ignore_ascii_case(sh))));
+        // Shell languages (`markdown.tsx`'s list, PowerShell too) take the command-line colours
+        // (`syntax::shell`), on the `shell_code` look when the style sets one.
+        let dialect = source.and_then(|src| src.lang.as_deref()).and_then(crate::syntax::shell::dialect);
+        let shell = s.shell.filter(|_| dialect.is_some());
         let plain = source.and_then(|src| src.lang.as_deref()).is_none_or(|l| PLAIN_TEXT.iter().any(|p| l.eq_ignore_ascii_case(p)));
         let (fill, border, ink) = match shell {
             Some(sh) => (sh.fill, sh.border, sh.text),
             None if plain => (s.code_block_fill, s.code_block_border, s.plain_code_text.or(s.code_text).unwrap_or(s.text)),
             None => (s.code_block_fill, s.code_block_border, s.code_text.unwrap_or(s.text)),
         };
-        let spans = if shell.is_some() { Vec::new() } else { self.syntax_spans(code, source) };
+        let spans = match (dialect, source) {
+            (Some(d), Some(src)) if s.highlight => {
+                let lit = code.get(..src.coloured).unwrap_or("");
+                s.syntax.spans(&crate::syntax::shell::command_line(lit, d), 0)
+            }
+            (Some(_), _) => Vec::new(),
+            (None, _) => self.syntax_spans(code, source),
+        };
         let body = tabbed(code, spans, highlights, s.code_block).font(s.code_block).color(ink).by_line();
         // Under `scroll_wide`, unwrapped code sits inside `scroll_x()` with unconstrained width
         // (`max_width = None`), so `wrap_anywhere().wrap_greedy()` has zero effect while unwrapped

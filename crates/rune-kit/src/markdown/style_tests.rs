@@ -679,6 +679,26 @@ fn list_quote_rule_margins_first_last_nesting_collapsing_and_cache_isolation() {
     let nested_gap = nested_list[1] - (parent_p[1] + parent_p[3]);
     assert!((nested_gap - 4.0).abs() < 0.5, "nested list keeps 4 pt top margin, got {nested_gap}");
 
+    // 4b. An item that ends in a sub-list stands list_nested_margin further from the next item
+    // (0 by default), so the item and its sub-list group by proximity.
+    let item_gap = |st: MarkdownStyle| {
+        let mut rt = Runtime::new(
+            st,
+            |st: &MarkdownStyle, _: &mut Cx<MarkdownStyle>| {
+                col().w(600.0).child(Markdown::new("- A\n  - a1\n- B").render(st).key("md"))
+            },
+            (600.0, 400.0),
+            Env::new(false, 1.0),
+        );
+        rt.frame(0.0);
+        let (a, b) = (by_path_suffix(&rt, "/b0/i0").rect, by_path_suffix(&rt, "/b0/i1").rect);
+        b[1] - (a[1] + a[3])
+    };
+    let plain = item_gap(base.clone().list(32.0, 6.0));
+    let grouped = item_gap(base.clone().list(32.0, 6.0).list_nested_margin(6.0));
+    assert!((plain - 6.0).abs() < 0.5, "default keeps the item gap after a sub-list, got {plain}");
+    assert!((grouped - 12.0).abs() < 0.5, "list_nested_margin adds to the item gap, got {grouped}");
+
     // 5. List inside a quote collapses through the quote (max(quote_bottom, list_bottom)).
     let (ql_gaps, _, _, _) = measure_gaps(
         "> - quoted item\n\nAfter.",

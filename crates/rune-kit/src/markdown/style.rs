@@ -43,6 +43,8 @@ pub struct MarkdownStyle {
     pub(super) list_outside: bool,
     /// Nested lists' indent: bullets, then numbers (`None`: [`MarkdownStyle::list`]'s).
     pub(super) list_nested: Option<[f32; 2]>,
+    /// Extra space after a nested list, before its parent's next item (see `margin.rs`).
+    pub(super) list_nested_margin: f32,
     pub(super) table_align: bool,
     pub(super) inline_code_scale: f32,
     pub(super) inline_code_weight: f32,
@@ -229,6 +231,7 @@ impl MarkdownStyle {
             link_hover: None,
             list_outside: false,
             list_nested: None,
+            list_nested_margin: 0.0,
             table_align: true,
             inline_code_scale: 0.9,
             inline_code_weight: 400.0,

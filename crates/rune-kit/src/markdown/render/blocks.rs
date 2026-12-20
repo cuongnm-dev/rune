@@ -760,7 +760,11 @@ fn list_item_gap(s: &MarkdownStyle, items: &[Vec<Block>], k: usize) -> f32 {
     }
     let prev_edge = items[k - 1].last().map_or(0.0, |l| collapsed_bottom(l, s, items[k - 1].len() - 1, true));
     let cur_edge = items[k].first().map_or(0.0, |f| collapsed_top(f, s, 0, true));
-    s.list_gap.max(prev_edge).max(cur_edge)
+    // Proximity grouping (Gestalt; Butterick's "Practical Typography" on list spacing): an item
+    // that ends in a sub-list stands further from the next item than its own children do. Added
+    // after the collapse, unlike a CSS margin, so it reads even where the item gap is larger.
+    let nested = if matches!(items[k - 1].last(), Some(Block::List { .. })) { s.list_nested_margin } else { 0.0 };
+    s.list_gap.max(prev_edge).max(cur_edge) + nested
 }
 
 fn item_label(blocks: &[Block]) -> String {

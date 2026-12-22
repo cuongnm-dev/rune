@@ -608,6 +608,9 @@ impl RuntimeCore {
         for sh in look.shadows.iter().flatten().filter(|sh| sh.color.a > 0.0) {
             super::shadow_paint::push_shadow(&mut self.instances, sh, sh.color, &cast);
         }
+        if look.blur > 0.0 && look.fill.a < 1.0 {
+            super::paint::slots::push_backdrop_blur(&mut self.instances, look.blur, (r, radii, false), (NO_CLIP, [0.0; 4], NO_CLIP), None, s, alpha);
+        }
         let (ring_w, ring) = look.ring.map_or((0.0, Color::TRANSPARENT), |(rw, c)| ((rw * s).max(1.0), c));
         let fill = premul(look.fill, alpha, srgb);
         self.instances.push(Instance {

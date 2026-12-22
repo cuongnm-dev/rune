@@ -14,6 +14,8 @@ pub struct HelpLook {
     pub(crate) fill: Color,
     pub(crate) ink: Color,
     pub(crate) ring: Option<(f32, Color)>,
+    /// The blur, in points, of what shows through a translucent `fill` (`HelpLook::backdrop_blur`).
+    pub(crate) blur: f32,
     pub(crate) radius: f32,
     pub(crate) padding: [f32; 2],
     pub(crate) font: TextStyle,
@@ -99,6 +101,7 @@ impl HelpLook {
             fill,
             ink,
             ring: Some((1.0, edge)),
+            blur: 0.0,
             radius: 5.0,
             padding: [7.0, 4.0],
             font: TextStyle::new(12.0, 400.0).lh(16.0),
@@ -184,6 +187,12 @@ impl HelpLook {
     /// A border `width` points wide inside the edge; 0 removes it.
     pub fn ring(mut self, width: f32, c: Color) -> Self {
         self.ring = (width > 0.0 && width.is_finite()).then_some((width, c));
+        self
+    }
+    /// Blurs what a translucent [`fill`](HelpLook::fill) lets through, as
+    /// [`El::backdrop_blur`](crate::El::backdrop_blur) does; 0 (the default) blurs nothing.
+    pub fn backdrop_blur(mut self, sigma: f32) -> Self {
+        self.blur = if sigma.is_finite() { sigma.max(0.0) } else { 0.0 };
         self
     }
     pub fn radius(mut self, r: f32) -> Self {

@@ -164,8 +164,8 @@ fn link_targets_filters_code_links_and_does_not_relink_code_inside_refused_links
     let r = test_renderer(&md, &style, Rc::from([]), Rc::from([]));
     let spans = r.spans(inl, style.body);
 
-    // `ok.rs` becomes a code link in `cl_color` with no code chip.
-    assert!(spans.iter().any(|sp| &inl.text[sp.start as usize..sp.end as usize] == "ok.rs" && sp.color == Some(cl_color) && sp.bg.is_none()));
+    // `ok.rs` becomes a code link in `cl_color`, in the chip code wears.
+    assert!(spans.iter().any(|sp| &inl.text[sp.start as usize..sp.end as usize] == "ok.rs" && sp.color == Some(cl_color) && sp.bg == Some(style.code_bg)));
     // `bad.rs` was refused by `link_targets` and stays a plain inline code chip.
     assert!(spans.iter().any(|sp| &inl.text[sp.start as usize..sp.end as usize] == "bad.rs" && sp.bg == Some(style.code_bg) && sp.color != Some(cl_color)));
     // `in_refused.rs` was inside a refused written link and stays plain inline code (not re-linked by `code_link`).

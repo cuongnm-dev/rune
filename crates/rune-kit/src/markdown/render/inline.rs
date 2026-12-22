@@ -113,6 +113,8 @@ impl Renderer<'_> {
                     sp.weight = Some(s.inline_code_weight);
                     sp.size = Some(base * s.inline_code_scale);
                     sp.color = self.code_link_color_in(a, b, &code_ranges, &inl.links);
+                    // The chip its padding is for: without one the padding read as stray spaces.
+                    sp = sp.bg(s.code_bg, s.inline_code_pad);
                     code.push(sp);
                     continue;
                 }

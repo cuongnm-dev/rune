@@ -26,15 +26,15 @@ impl BlockError {
         Self { code, line, limit }
     }
 
-    /// What it reads: `code · what went wrong · line n — the way out`, each part named through
+    /// What it reads: `What went wrong · line n. The way out.`, each part named through
     /// `rune::labels` (`Label::BlockFailed`, `BlockFailedAt`, `BlockFailedFix`) so the app can
-    /// say it in its language. The code stays as written: it is what a report quotes.
+    /// say it in its language. The [`code`](BlockError::code) a report quotes is the line's tooltip.
     pub fn text(&self) -> String {
         use rune::{Label, labels::label};
         let what = label(Label::BlockFailed { code: self.code, limit: self.limit });
         let at = self.line.map(|n| format!(" · {}", label(Label::BlockFailedAt(n)))).unwrap_or_default();
         let fix = label(Label::BlockFailedFix(self.code));
-        format!("{} · {what}{at} — {fix}", self.code)
+        format!("{what}{at}. {fix}.")
     }
 }
 
@@ -44,7 +44,7 @@ impl Renderer<'_> {
     pub(in crate::markdown) fn with_block_error(&self, e: El, err: BlockError) -> El {
         let s = &self.s;
         let font = TextStyle { size: (s.body.size - 1.0).max(1.0), line_height: (s.body.line_height - 2.0).max(1.0), ..s.body };
-        let line = text(err.text()).font(font).color(s.muted).wrap().w_full().mt(6.0).role("note").key("error");
+        let line = text(err.text()).font(font).color(s.muted).wrap().w_full().mt(6.0).role("note").help(err.code).key("error");
         rune::col().w_full().child(e).child(self.select(self.with_reveal(line)))
     }
 }

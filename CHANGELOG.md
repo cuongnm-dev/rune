@@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that 
 
 ## dev
 
+- **Markdown: a diagram or formula that couldn't draw says why in sentences** (`What went wrong · line n. The way out.`); its stable code moved from the head of the line to its tooltip.
+
 - **Markdown: a code link (`Markdown::code_link`) keeps inline code's chip.** It had the chip's padding without its fill, which read as stray spaces beside the name.
 
 - Added `HelpLook::backdrop_blur`: a tooltip whose fill is translucent blurs what is under it (0, no blur, by default).

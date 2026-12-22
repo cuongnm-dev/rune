@@ -284,7 +284,7 @@ pub(crate) fn enter(
     // Theme colours resolve per blend mode (`theme::blends_srgb`), so a switch rebuilds memos.
     // So does a change to what the window's controls take (`Cx::chrome_insets`), to the icon
     // swap (`text::set_icon_swap_size`), to overridden languages (`Runtime::set_languages`), and
-    // to the weight shift, which elements take as they are built (`text::set_weight_shift`).
+    // to the weight shift, which an element's shape key takes as it is built (`text::set_weight_shift`).
     let icons = crate::text::icon::swap_state();
     let (by, named) = crate::text::weight_shift();
     let env = hash_of(&(env.system_dark, scale.to_bits(), reduced_motion, reduced_transparency, languages_gen, accent, crate::platform::scroll_bars::scoped(), srgb_blend, chrome, icons, by.to_bits(), named));

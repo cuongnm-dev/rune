@@ -47,6 +47,9 @@ pub fn text_hash(text: &str, spans: &[Span], style: TextStyle, scale: f32, width
         OpticalSize::Auto => (0, 0), OpticalSize::FontDefault => (1, 0), OpticalSize::Fixed(size) => (2, size.to_bits()),
     };
     (style.variations, style.features, optical, style.italic).hash(&mut h);
+    // A layout's runs paint at the weight shift it was laid out under (`weight_shift::regrade`).
+    let (by, named) = crate::fonts::weight_shift::weight_shift();
+    (by.to_bits(), named).hash(&mut h);
     h.finish()
 }
 

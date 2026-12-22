@@ -73,7 +73,8 @@ struct Cache {
 impl Cache {
     fn key(text: &str, style: TextStyle) -> u64 {
         let mut h = std::hash::DefaultHasher::new();
-        (text, style).hash(&mut h);
+        // Its glyphs paint at the weight shift (`weight_shift::regrade`).
+        (text, style, crate::fonts::weight_shift::weight_shift().0.to_bits()).hash(&mut h);
         h.finish()
     }
 
@@ -132,7 +133,7 @@ pub fn ink(text: &str, style: TextStyle) -> Option<TextInk> {
                 let outlines = font.outline_glyphs();
                 let mut x = run.offset();
                 for g in run.glyphs() {
-                    let (pen_x, pen_y) = (x + g.x, face.baseline + g.y);
+                    let (pen_x, pen_y) = (x + (g.x + face.nudge(g.id, &coords)), face.baseline + g.y);
                     let color = crate::raster::colr::rasterize_rgba(&font, g.id, face.size, &coords)
                         .or_else(|| crate::raster::bitmap::rasterize_color_rgba(&font, g.id, face.size));
                     if let Some((rgba, at)) = color {

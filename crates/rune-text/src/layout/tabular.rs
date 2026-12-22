@@ -85,6 +85,8 @@ struct TabularKey {
     optical_size: OpticalSizeKey,
     italic: bool,
     scale_bits: u32,
+    /// The weight shift its template paints at (`weight_shift::regrade`).
+    shift: (u32, u32),
 }
 
 impl TabularKey {
@@ -124,6 +126,7 @@ impl TabularKey {
             optical_size: OpticalSizeKey::from(style.optical_size),
             italic: style.italic,
             scale_bits: scale.to_bits(),
+            shift: { let (by, named) = crate::fonts::weight_shift::weight_shift(); (by.to_bits(), named) },
         })
     }
 

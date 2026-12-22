@@ -111,18 +111,19 @@ impl Entry {
                 gi += glyph_run.glyphs().count();
                 continue;
             }
-            let face = Face::of(&glyph_run, coords);
+            let run_face = Face::of(&glyph_run, coords);
             let at = self.coords.len() as u32;
             self.coords.extend_from_slice(coords);
-            self.faces.push((face, at, self.coords.len() as u32));
-            let face = (self.faces.len() - 1) as u32;
+            let face = self.faces.len() as u32;
             let mut rel = glyph_run.offset();
             for g in glyph_run.glyphs() {
                 let byte = table.get(gi).copied().unwrap_or(0);
                 gi += 1;
-                self.glyphs.push(Glyph { id: g.id, rel, x: g.x, y: g.y, byte, face, sub: [0; 2], bucket: 0, state: UNKNOWN, mask: NO_MASK });
+                let x = g.x + run_face.nudge(g.id, coords);
+                self.glyphs.push(Glyph { id: g.id, rel, x, y: g.y, byte, face, sub: [0; 2], bucket: 0, state: UNKNOWN, mask: NO_MASK });
                 rel += g.advance;
             }
+            self.faces.push((run_face, at, self.coords.len() as u32));
         }
         debug_assert_eq!(gi, table.len());
         self.lines[i] = (start, self.glyphs.len() as u32);

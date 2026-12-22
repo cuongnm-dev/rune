@@ -134,8 +134,9 @@ impl TextSystem {
                     };
                     let ink = if self.ink_spans.is_empty() { 0 } else { self.ink_at(cluster_byte, &mut cursor) };
                     let byte = if bytes { cluster_byte } else { 0 };
-                    let at = if k == 1.0 { [origin[0] + rel + g.x, baseline + g.y] }
-                        else { [origin[0] + (rel + g.x) * k, baseline + g.y * k] };
+                    let x = g.x + face.nudge(g.id, &coords);
+                    let at = if k == 1.0 { [origin[0] + rel + x, baseline + g.y] }
+                        else { [origin[0] + (rel + x) * k, baseline + g.y * k] };
                     self.push_glyph(&face, &coords, g.id, at, k, ink, byte, out);
                     rel += g.advance;
                 }
@@ -169,16 +170,17 @@ impl TextSystem {
             let baseline = (origin[1] + f.face.baseline * k).round();
             let ink = if self.ink_spans.is_empty() { 0 } else { self.ink_at(slot.byte, &mut cursor) };
             let byte = if bytes { slot.byte } else { 0 };
-            let at = if k == 1.0 {
-                [origin[0] + slot.rel + slot.x, baseline + slot.y]
-            } else {
-                [origin[0] + (slot.rel + slot.x) * k, baseline + slot.y * k]
-            };
             let id = if slot.digit_slot == u8::MAX {
                 slot.glyph_id
             } else {
                 let ds = slot.digit_slot as usize;
                 tpl.digit_glyphs[ds][tabular.digits[ds] as usize]
+            };
+            let x = slot.x + f.face.nudge(id, &f.coords);
+            let at = if k == 1.0 {
+                [origin[0] + slot.rel + x, baseline + slot.y]
+            } else {
+                [origin[0] + (slot.rel + x) * k, baseline + slot.y * k]
             };
             self.push_glyph(&f.face, &f.coords, id, at, k, ink, byte, out);
         }
@@ -536,14 +538,18 @@ pub(crate) struct Face {
     /// Drawn in synthetic bold ([`synthetic_bold`]).
     pub(crate) bold: bool,
     pub(crate) baseline: f32,
+    /// Painted at another weight than it shaped at (`weight_shift::regrade`): the `wght` axis and
+    /// the coordinate it shaped at.
+    pub(crate) grade: Option<(u16, i16)>,
 }
 
 impl Face {
-    /// The face of `glyph_run`; its normalized coordinates go to `coords`.
+    /// The face of `glyph_run`; its normalized coordinates, where it paints, go to `coords`.
     pub(crate) fn of(glyph_run: &parley::GlyphRun<'_, Ink>, coords: &mut Vec<i16>) -> Face {
         let run = glyph_run.run();
         coords.clear();
         coords.extend(run.normalized_coords().iter().map(|c| c.to_bits()));
+        let grade = crate::fonts::weight_shift::regrade(run.font(), coords);
         Face {
             font: run.font().clone(),
             size: run.font_size(),
@@ -551,6 +557,17 @@ impl Face {
             skew: if run.synthesis().skew().is_some() { SYNTHETIC_OBLIQUE } else { 0 },
             bold: glyph_run.style().brush.0 & synthetic_bold::SYNTHETIC_BOLD != 0,
             baseline: glyph_run.baseline(),
+            grade,
+        }
+    }
+
+    /// How far right of its pen `glyph` paints in this face at `coords`, in the layout's px:
+    /// centred in its shaped advance when the face paints at another weight, else 0.
+    #[inline]
+    pub(crate) fn nudge(&self, glyph: u32, coords: &[i16]) -> f32 {
+        match self.grade {
+            None => 0.0,
+            Some(grade) => crate::fonts::weight_shift::nudge(&self.font, self.coords_key, grade, coords, glyph) * self.size,
         }
     }
 }

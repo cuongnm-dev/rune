@@ -82,9 +82,11 @@ impl RunLayout {
                     x += cl.advance();
                 }
                 let mut rel = glyph_run.offset();
+                let RunFace { face: run_face, coords } = &faces[face as usize];
                 for g in glyph_run.glyphs() {
                     let byte = owners.next().unwrap_or(0);
-                    glyphs.push((grapheme_of(byte), RunGlyph { face, id: g.id, x: rel + g.x, y: g.y }));
+                    let x = rel + (g.x + run_face.nudge(g.id, coords));
+                    glyphs.push((grapheme_of(byte), RunGlyph { face, id: g.id, x, y: g.y }));
                     rel += g.advance;
                 }
             }

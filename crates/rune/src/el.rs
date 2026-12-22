@@ -520,7 +520,6 @@ pub fn rich(content: impl Into<String>, spans: Vec<Span>) -> El {
         } else {
             crate::text::flatten_spans(&spans)
         };
-        t.shift_span_weights();
         t.wrap = true;
     }
     e

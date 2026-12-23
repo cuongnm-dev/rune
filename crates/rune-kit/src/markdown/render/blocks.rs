@@ -701,7 +701,7 @@ impl Renderer<'_> {
                 let broken = self.table_breakout(t, pre.and_then(|p| p.table.as_deref()), top_level);
                 if self.table_frame.is_none() && self.table_rows.is_none() {
                     let card = bidi::directed(self.table(t, pre.and_then(|p| p.table.as_deref()), head_maps, row_maps, top_level, broken), bidi::table_dir(t));
-                    return self.broken_out(card, broken);
+                    return self.table_broken_out(card, t, broken);
                 }
                 // The table's lines of the source, from its cells' source spans.
                 let (lo, hi) = head_maps.iter().chain(row_maps.iter().flatten()).flat_map(|m| m.0.iter()).fold((usize::MAX, 0), |(lo, hi), (s, _)| (lo.min(s.start), hi.max(s.end)));
@@ -721,10 +721,10 @@ impl Renderer<'_> {
                 };
                 let card = bidi::directed(self.table(drawn, pre_t, head_maps, row_maps, top_level, broken), bidi::table_dir(t));
                 let framed = match &self.table_frame {
-                    Some(f) => f(card, &TableFrame { at, source: src.get(at..end).unwrap_or(""), rows: t.rows.len(), shown, open: t.open, room: self.breakout_room(broken) }),
+                    Some(f) => f(card, &TableFrame { at, source: src.get(at..end).unwrap_or(""), rows: t.rows.len(), shown, open: t.open, room: self.table_room(broken), width: self.table_width(drawn, pre_t, top_level, broken) }),
                     None => card,
                 };
-                self.broken_out(framed, broken)
+                self.table_broken_out(framed, t, broken)
             }
             Block::Image { src, alt, title } => self.image(src, alt, title),
             Block::Rule if s.rule.a <= 0.0 => el().w_full().h(0.0),

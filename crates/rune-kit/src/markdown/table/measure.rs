@@ -152,7 +152,7 @@ impl Renderer<'_> {
             cap.to_bits(),
             self.s.table_pad.map(f32::to_bits),
             self.head_pad().map(f32::to_bits),
-            self.s.table_flush_left,
+            (self.s.table_flush_left, self.s.table_flush_right),
             self.s.table_max_column.map(f32::to_bits),
         )
             .hash(&mut kh);
@@ -215,8 +215,8 @@ impl Renderer<'_> {
         let padded = |h: &[f32], b: &[f32]| -> Vec<f32> {
             (0..n)
                 .map(|j| {
-                    let head = h[j] + self.pad_left(j, head_x) + head_x;
-                    if has_body { head.max(b[j] + self.pad_left(j, body_x) + body_x) } else { head }
+                    let head = h[j] + self.pad_left(j, head_x) + self.pad_right(j, n, head_x);
+                    if has_body { head.max(b[j] + self.pad_left(j, body_x) + self.pad_right(j, n, body_x)) } else { head }
                 })
                 .collect()
         };

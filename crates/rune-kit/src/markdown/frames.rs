@@ -29,9 +29,14 @@ pub struct TableFrame<'a> {
     pub shown: usize,
     /// The table is still arriving.
     pub open: bool,
-    /// How far it overhangs each side of the text column ([`crate::MarkdownStyle::breakout`]);
-    /// 0 when it stays in it. The frame is placed at the widened width.
+    /// How far it overhangs each side of the text column ([`crate::MarkdownStyle::breakout`]), or
+    /// its far side alone under [`crate::MarkdownStyle::table_breakout_end`]; 0 when it stays in
+    /// it. The frame is placed at the widened width.
     pub room: f32,
+    /// How wide the table draws, when [`crate::MarkdownStyle::text_width`] is known: narrower
+    /// than its frame when its columns need less, so a frame can stand its controls at the
+    /// table's own edge.
+    pub width: Option<f32>,
 }
 
 /// A rendered display equation [`Markdown::math_frame`] is wrapping. One that fails to render

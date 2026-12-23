@@ -148,6 +148,12 @@ impl MarkdownStyle {
         self.table_flush_left = on;
         self
     }
+    /// Starts with no padding right of the last column, so a right-aligned column ends on the
+    /// table's own edge (LaTeX's `booktabs` tables, `@{}` at both ends). Off by default.
+    pub fn table_flush_right(mut self, on: bool) -> Self {
+        self.table_flush_right = on;
+        self
+    }
     /// Tables that read like a data [`Table`](crate::Table) beside them: its cell font, cell
     /// padding (sized so a one-line row is the data table's row height), rules and muted header
     /// text. The outline, when there is one, takes the rule colour.
@@ -268,6 +274,10 @@ impl Renderer<'_> {
     pub(super) fn pad_left(&self, j: usize, x: f32) -> f32 {
         if j == 0 && self.s.table_flush_left { 0.0 } else { x }
     }
+    /// Column `j` of `n`'s padding on the right.
+    pub(super) fn pad_right(&self, j: usize, n: usize, x: f32) -> f32 {
+        if j + 1 == n && self.s.table_flush_right { 0.0 } else { x }
+    }
 
     pub(super) fn head_pad(&self) -> [f32; 2] {
         self.s.table_head_pad.unwrap_or(self.s.table_pad)
@@ -316,7 +326,35 @@ impl Renderer<'_> {
             return None;
         }
         let content: f32 = self.columns(t, pre, n).natural.iter().sum::<f32>() + 2.0 * self.table_inset();
-        self.breakout_width(content, top_level)
+        let sides = if s.table_breakout_end { 1.0 } else { 2.0 };
+        self.breakout_width(content, top_level).map(|w| w.min(s.text_width.unwrap_or(w) + sides * s.breakout))
+    }
+
+    /// How wide table `t` draws ([`super::TableFrame::width`]): its columns on one line, or all
+    /// it has when they need more or the style stretches them.
+    pub(super) fn table_width(&self, t: &Table, pre: Option<&super::memo::PreTable>, top_level: bool, broken: Option<f32>) -> Option<f32> {
+        let s = &self.s;
+        let text = s.text_width.filter(|_| self.scroll_wide)?;
+        let column = if top_level { text } else { s.prose_width.map_or(text, |pw| pw.min(text)) };
+        let have = broken.unwrap_or((column - self.flow.get().inset).max(0.0));
+        if s.table_full_width {
+            return Some(have);
+        }
+        let n = t.align.len().max(t.head.len()).max(1);
+        Some((self.columns(t, pre, n).natural.iter().sum::<f32>() + 2.0 * self.table_inset()).min(have))
+    }
+
+    /// A broken-out table's room ([`super::TableFrame::room`]).
+    pub(super) fn table_room(&self, width: Option<f32>) -> f32 {
+        self.breakout_room(width) * if self.s.table_breakout_end { 2.0 } else { 1.0 }
+    }
+
+    /// `e`, table `t` widened to `width`: on both sides ([`Self::broken_out`]), or past the far
+    /// side only ([`MarkdownStyle::table_breakout_end`]).
+    pub(super) fn table_broken_out(&self, e: El, t: &Table, width: Option<f32>) -> El {
+        let Some(w) = width.filter(|_| self.s.table_breakout_end) else { return self.broken_out(e, width) };
+        let m = -self.table_room(width);
+        if super::bidi::table_dir(t) == Some(rune::Direction::Rtl) { e.w(w).ml(m) } else { e.w(w).mr(m) }
     }
 
     /// The frame's inset around a table's cells: the frame's padding, or half a point inside an
@@ -681,7 +719,7 @@ impl Renderer<'_> {
             let col_spring = rune::Spring::new(0.20, 0.0);
             let mut cell = cell
                 .pl(self.pad_left(j, pad_x))
-                .pr(pad_x)
+                .pr(self.pad_right(j, cols.natural.len(), pad_x))
                 .py(pad_y)
                 .clip_soft(0.0);
             if live_cols {

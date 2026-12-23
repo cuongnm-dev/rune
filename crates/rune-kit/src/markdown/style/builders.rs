@@ -255,6 +255,14 @@ impl MarkdownStyle {
         self.table_breakout_columns = n.max(1);
         self
     }
+    /// A table that breaks out ([`Self::table_breakout_columns`]) keeps its first column on the
+    /// text's edge and widens on the far side only, by up to [`Self::breakout`]'s room: the right
+    /// side, or the left one for a table read right to left. Off by default, which widens it
+    /// evenly on both sides, as diagrams do.
+    pub fn table_breakout_end(mut self, on: bool) -> Self {
+        self.table_breakout_end = on;
+        self
+    }
     /// How far the sides of a code block that scrolls sideways ([`Markdown::scroll_wide`]) fade
     /// out, in points: 12 by default, 0 for a hard edge as a web page's `overflow: auto` clips.
     pub fn wide_fade(mut self, points: f32) -> Self {

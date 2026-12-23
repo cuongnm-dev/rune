@@ -73,6 +73,8 @@ pub struct MarkdownStyle {
     /// Cell padding (x, y), and whether the first column has none on its left.
     pub(super) table_pad: [f32; 2],
     pub(super) table_flush_left: bool,
+    /// No padding right of the last column.
+    pub(super) table_flush_right: bool,
     pub(super) table_frame: Option<TableFrame>,
     /// The frame's or outline's corner radius (see [`MarkdownStyle::table_radius`]).
     pub(super) table_radius: f32,
@@ -102,6 +104,8 @@ pub struct MarkdownStyle {
     pub(super) breakout: f32,
     /// The fewest header columns a top-level table breaks out with.
     pub(super) table_breakout_columns: usize,
+    /// A table widens past the text column's right side only.
+    pub(super) table_breakout_end: bool,
     /// The text column's width, when the app knows it (see [`MarkdownStyle::text_width`]).
     pub(super) text_width: Option<f32>,
     /// Maximum width of top-level prose blocks (see [`MarkdownStyle::prose_width`]).
@@ -257,6 +261,7 @@ impl MarkdownStyle {
             table_font: None,
             table_pad: [10.0, 6.0],
             table_flush_left: false,
+            table_flush_right: false,
             table_frame: None,
             table_radius: 6.0,
             table_body: None,
@@ -274,6 +279,7 @@ impl MarkdownStyle {
             table_max_column: None,
             breakout: 0.0,
             table_breakout_columns: usize::MAX,
+            table_breakout_end: false,
             text_width: None,
             prose_width: None,
             prose_center: false,

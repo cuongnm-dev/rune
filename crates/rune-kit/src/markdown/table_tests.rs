@@ -818,3 +818,33 @@ fn a_breakout_table_is_as_wide_as_its_content_between_the_column_and_the_track()
     let long = width_of(&format!("| a | b | c | d |\n|---|---|---|---|\n| {} | 2 | 3 | 4 |\n", "word ".repeat(80)));
     assert!((long - 600.0).abs() < 1.0, "a long table stops at the track, got {long}");
 }
+
+#[test]
+fn a_table_that_breaks_out_at_its_end_keeps_the_text_edge_and_ends_on_its_last_column() {
+    use std::{cell::Cell, rc::Rc};
+    type Doc = (String, MarkdownStyle, Rc<Cell<(f32, Option<f32>)>>);
+    let frame_of = |src: &str| {
+        let style = MarkdownStyle::neutral(true).text_width(400.0).breakout(100.0).table_breakout_columns(4).table_breakout_end(true)
+            .table_flush_left(true).table_flush_right(true).table_full_width(false).table_cell_padding(16.0, 6.0);
+        let seen = Rc::new(Cell::new((f32::NAN, None)));
+        let mut rt = Runtime::new(
+            (src.to_owned(), style, seen.clone()),
+            |(doc, st, seen): &Doc, _: &mut Cx<Doc>| {
+                let seen = seen.clone();
+                let md = Markdown::new(doc.as_str()).scroll_wide(true).table_frame(move |t, f| {
+                    seen.set((f.room, f.width));
+                    t
+                });
+                col().w(800.0).px(200.0).child(col().w(400.0).child(md.render(st).key("md")))
+            },
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        seen.get()
+    };
+    let (room, width) = frame_of("| a | b |\n|---|--:|\n| 1 | 2 |\n");
+    assert!(room == 0.0 && width.is_some_and(|w| w > 32.0 && w < 80.0), "a small table is as wide as its cells and one gutter, got {width:?}");
+    let (room, width) = frame_of(&format!("| a | b | c | d |\n|---|---|---|---|\n| {} | 2 | 3 | 4 |\n", "word ".repeat(80)));
+    assert!((room - 100.0).abs() < 1.0 && width.is_some_and(|w| (w - 500.0).abs() < 1.0), "a long one ends the track's room past the column, got {room} {width:?}");
+}

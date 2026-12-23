@@ -848,3 +848,11 @@ fn a_table_that_breaks_out_at_its_end_keeps_the_text_edge_and_ends_on_its_last_c
     let (room, width) = frame_of(&format!("| a | b | c | d |\n|---|---|---|---|\n| {} | 2 | 3 | 4 |\n", "word ".repeat(80)));
     assert!((room - 100.0).abs() < 1.0 && width.is_some_and(|w| (w - 500.0).abs() < 1.0), "a long one ends the track's room past the column, got {room} {width:?}");
 }
+
+#[test]
+fn a_table_that_scrolls_keeps_short_phrases_on_one_line() {
+    let src = format!("|{}\n|{}\n|{}\n", " h |".repeat(8), "---|".repeat(8), " one two three |".repeat(8));
+    let rt = run_table(&src, MarkdownStyle::neutral(true).text_width(400.0).table_shrink(TableShrink::WidestFirst), 400.0, true);
+    let (head, cell) = (by_text(&rt, "h").rect, by_text(&rt, "one two three").rect);
+    assert!((cell[3] - head[3]).abs() < 1.0, "the phrase takes one line, as its label does, got {cell:?} against {head:?}");
+}

@@ -54,6 +54,10 @@ pub(super) fn with_tnum(features: &'static str) -> &'static str {
     out
 }
 
+/// The width a column's cells may take on one line, padding included, once the table scrolls: about
+/// two dozen characters of body text, a short phrase, and still five columns to a wide window.
+const SCROLL_COLUMN: f32 = 180.0;
+
 impl MarkdownStyle {
     /// A table's outline and row rules, and its header row's fill.
     pub fn table(mut self, border: Color, header_fill: Color) -> Self {
@@ -437,8 +441,13 @@ impl Renderer<'_> {
             // uses; measured as unbreakable, one long code span froze every column at its
             // narrowest and pushed the table past the column.
             let floor = if self.wrap_anywhere { &cols.min } else { &cols.fit };
-            let widths = auto_layout(&cols.natural, floor, avail, s.table_full_width || broken.is_some(), s.table_shrink);
+            let mut widths = auto_layout(&cols.natural, floor, avail, s.table_full_width || broken.is_some(), s.table_shrink);
             let over = widths.iter().sum::<f32>() > avail + 0.5;
+            // A table that scrolls anyway gains nothing from columns a word wide: each takes its
+            // content's width up to a readable one, and wraps past it.
+            if over {
+                widths.iter_mut().zip(&cols.natural).for_each(|(w, n)| *w = w.max(n.min(SCROLL_COLUMN)));
+            }
             (widths, over)
         });
         let stationary_body = fixed.is_some() && s.table_body.is_some();

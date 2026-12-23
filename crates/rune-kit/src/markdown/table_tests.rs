@@ -856,3 +856,12 @@ fn a_table_that_scrolls_keeps_short_phrases_on_one_line() {
     let (head, cell) = (by_text(&rt, "h").rect, by_text(&rt, "one two three").rect);
     assert!((cell[3] - head[3]).abs() < 1.0, "the phrase takes one line, as its label does, got {cell:?} against {head:?}");
 }
+
+#[test]
+fn a_table_past_the_text_column_scrolls_before_it_breaks_its_phrases() {
+    let table = |n: usize| format!("|{}\n|{}\n|{}\n", " h |".repeat(n), "---|".repeat(n), " one two three |".repeat(n));
+    let style = MarkdownStyle::neutral(true).text_width(400.0).breakout(200.0).table_breakout_columns(4).table_full_width(true).table_shrink(TableShrink::WidestFirst);
+    let rt = run_table(&table(12), style, 400.0, true);
+    let (head, cell) = (by_text(&rt, "h").rect, by_text(&rt, "one two three").rect);
+    assert!((cell[3] - head[3]).abs() < 1.0, "the phrase takes one line, got {cell:?} against {head:?}");
+}

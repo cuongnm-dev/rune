@@ -57,6 +57,10 @@ pub(super) fn with_tnum(features: &'static str) -> &'static str {
 /// The width a column's cells may take on one line, padding included, once the table scrolls: about
 /// two dozen characters of body text, a short phrase, and still five columns to a wide window.
 const SCROLL_COLUMN: f32 = 180.0;
+/// The least a column of longer cells narrows to, padding included, in a table that broke out of
+/// the text column ([`MarkdownStyle::breakout`]) before the table scrolls instead: two or three
+/// words, so eight columns still fit a thousand points.
+const READABLE_COLUMN: f32 = 120.0;
 
 impl MarkdownStyle {
     /// A table's outline and row rules, and its header row's fill.
@@ -442,7 +446,10 @@ impl Renderer<'_> {
             // narrowest and pushed the table past the column.
             let floor = if self.wrap_anywhere { &cols.min } else { &cols.fit };
             let mut widths = auto_layout(&cols.natural, floor, avail, s.table_full_width || broken.is_some(), s.table_shrink);
-            let over = widths.iter().sum::<f32>() > avail + 0.5;
+            // A table already past the text column scrolls sooner than it breaks its phrases: twelve
+            // two-word columns fitted a thousand points only at three lines a cell.
+            let readable = cols.natural.iter().map(|n| n.min(READABLE_COLUMN)).sum::<f32>();
+            let over = widths.iter().sum::<f32>() > avail + 0.5 || broken.is_some() && readable > avail + 0.5;
             // A table that scrolls anyway gains nothing from columns a word wide: each takes its
             // content's width up to a readable one, and wraps past it.
             if over {

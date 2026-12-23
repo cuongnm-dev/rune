@@ -56,6 +56,13 @@ impl Markdown {
 }
 
 impl Renderer<'_> {
+    /// The points the icons of `inl` add to its narrowest line (one icon) and to its whole width.
+    pub(super) fn link_icon_widths(&self, inl: &Inline) -> (f32, f32) {
+        let Some([size, gap]) = self.s.link_icon else { return (0.0, 0.0) };
+        let drawn = inl.links.iter().filter(|(a, b, url)| link_host(url).is_some() && inl.text.get(*a..*b).is_some_and(|t| !t.trim().is_empty())).count();
+        ((size + gap) * drawn.min(1) as f32, (size + gap) * drawn as f32)
+    }
+
     /// `e`, the text of `inl`, with an icon before each of its links to a web page.
     pub(super) fn link_icons(&self, mut e: El, inl: &Inline) -> El {
         let Some([size, gap]) = self.s.link_icon else { return e };

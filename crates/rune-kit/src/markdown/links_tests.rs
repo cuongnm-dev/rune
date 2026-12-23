@@ -342,3 +342,19 @@ fn link_targets_applies_without_handlers_and_skips_link_style_ring_and_justify_a
     let atom_texts: Vec<&str> = ats.iter().map(|rg| &resolved.text[rg.clone()]).collect();
     assert_eq!(atom_texts, ["allowed"]);
 }
+
+#[test]
+fn a_table_column_makes_room_for_the_icon_before_a_link() {
+    let column = |icons: bool| {
+        fn view(icons: &bool, _: &mut Cx<bool>) -> El {
+            let style = MarkdownStyle::neutral(true);
+            let style = if *icons { style.link_icons(14.0, 4.0) } else { style };
+            Markdown::new("| Id | Note |\n| --- | --- |\n| [ENG-420](https://tracker.example/420) | one |\n").on_link(|_: &mut bool, _| {}).render(&style)
+        }
+        let mut rt = Runtime::new(icons, view, (480.0, 200.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.elements().into_iter().find(|e| e.path.ends_with("r0/c0")).map_or(0.0, |e| e.rect[2])
+    };
+    let (bare, marked) = (column(false), column(true));
+    assert!(bare > 0.0 && (marked - bare - 18.0).abs() < 1.0, "the mark's 18 points widen the column: {bare} then {marked}");
+}

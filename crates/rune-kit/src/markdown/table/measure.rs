@@ -135,6 +135,7 @@ impl Renderer<'_> {
             self.s.inline_code_weight.to_bits(),
             self.s.inline_code_pad.to_bits(),
             self.s.strong_weight.to_bits(),
+            self.s.link_icon.map_or(0.0, |[size, gap]| size + gap).to_bits(),
         );
         let head_fkey = font_key(head);
         let body_fkey = font_key(body);
@@ -182,8 +183,11 @@ impl Renderer<'_> {
                 let in_link = |a: usize, b: usize| resolved.links.iter().any(|l| l.0 <= a && b <= l.1);
                 let open_end = resolved.spans.iter().any(|c| c.2 == Style::Code && c.1 >= resolved.text.len() && !in_link(c.0, c.1));
                 let pad = if open_end { self.s.inline_code_pad } else { 0.0 };
-                natural[j] = max + pad + 0.01;
-                fit[j] = min + pad + 0.01;
+                // The icon before each web link is drawn outside the measured text: left out, a cell
+                // of one link broke at its hyphen in a column 18 points short.
+                let icons = self.link_icon_widths(&resolved);
+                natural[j] = max + pad + icons.1 + 0.01;
+                fit[j] = min + pad + icons.0 + 0.01;
             }
             let rw = Rc::new(RowWidths { natural: natural.into_boxed_slice(), fit: fit.into_boxed_slice() });
             ROW_WIDTHS.with_borrow_mut(|c| c.insert(rkey, rw.clone(), 8 * n + 48));

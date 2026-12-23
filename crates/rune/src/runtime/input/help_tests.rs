@@ -982,3 +982,15 @@ fn system_tooltip_honors_color_scheme_when_root_has_no_opaque_fill_or_is_transpa
         "expected dark tooltip fill {expected_dark:?}, got {dark_fill:?}",
     );
 }
+
+#[test]
+fn a_reading_row_reads_name_and_value_and_sets_its_mark_and_value_apart() {
+    let blue = crate::Color { r: 0.25, g: 0.5, b: 0.75, a: 1.0 };
+    let help = crate::el().help("T1").help_reading(Some(blue), "Hue", "900").help_reading(None, "All", "19,000");
+    let text = help.cold.get().and_then(|c| c.help.clone()).unwrap_or_default();
+    assert_eq!(crate::el::help_words(&text), "T1\nHue 900\nAll 19,000");
+    let row = text.split(crate::el::HELP_ROW).nth(1).unwrap_or_default();
+    let (mark, rest) = crate::el::help_mark(row);
+    assert_eq!(mark, Some(blue));
+    assert_eq!(rest.split_once(crate::el::HELP_VALUE), Some(("Hue", "900")));
+}

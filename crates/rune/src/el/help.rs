@@ -10,6 +10,28 @@ pub(crate) const HELP_KEY: char = '\u{1f}';
 /// Parts a help text's rows ([`El::help_row`]).
 pub(crate) const HELP_ROW: char = '\u{1e}';
 
+/// Parts a reading row's name from its value ([`El::help_reading`]).
+pub(crate) const HELP_VALUE: char = '\u{1d}';
+
+/// Starts a reading row's mark: its colour's four components follow, as [`HELP_MARK_LEN`] hex digits.
+pub(crate) const HELP_MARK: char = '\u{1c}';
+
+/// Hex digits of a mark's colour: four `f32`s by their bits, so the colour comes back exactly.
+const HELP_MARK_LEN: usize = 32;
+
+/// A row's mark, if it has one, and the rest of the row.
+pub(crate) fn help_mark(row: &str) -> (Option<crate::Color>, &str) {
+    let Some((hex, rest)) = row.strip_prefix(HELP_MARK).and_then(|r| r.split_at_checked(HELP_MARK_LEN)) else {
+        return (None, row);
+    };
+    let part = |i: usize| hex.get(i * 8..i * 8 + 8).and_then(|h| u32::from_str_radix(h, 16).ok()).map(f32::from_bits);
+    let mark = match (part(0), part(1), part(2), part(3)) {
+        (Some(r), Some(g), Some(b), Some(a)) => Some(crate::Color { r, g, b, a }),
+        _ => None,
+    };
+    (mark, rest)
+}
+
 /// Built-in Command (`⌘`) keycap icon.
 static CMD_ICON: crate::Icon = crate::Icon {
     name: "rune-help-cmd",
@@ -252,7 +274,7 @@ impl TextHelp {
 
 /// A help text as words: each row's keycaps after it, a space apart, and its rows a line apart.
 pub(crate) fn help_words(help: &str) -> Cow<'_, str> {
-    if !help.contains([HELP_KEY, HELP_ROW]) {
+    if !help.contains([HELP_KEY, HELP_ROW, HELP_VALUE, HELP_MARK]) {
         return help.into();
     }
     let mut out = String::with_capacity(help.len());
@@ -260,9 +282,9 @@ pub(crate) fn help_words(help: &str) -> Cow<'_, str> {
         if ri > 0 {
             out.push('\n');
         }
-        let mut parts = row.split(HELP_KEY);
+        let mut parts = help_mark(row).1.split(HELP_KEY);
         let words = parts.next().unwrap_or_default();
-        out.push_str(words);
+        out.extend(words.chars().map(|c| if c == HELP_VALUE { ' ' } else { c }));
         let mut wrote = !words.is_empty();
         for key in parts {
             if key.is_empty() {
@@ -325,6 +347,24 @@ impl El {
             }
         }
         self
+    }
+    /// A row of a chart's tooltip under this element's [`El::help`]: a small square of `mark`'s
+    /// colour, `name`, and `value` at the tooltip's end edge, so the values of a tooltip's rows
+    /// read as a column (Recharts' and Vega's tooltips). The element tree and assistive
+    /// technology read `name value`, a line per row.
+    pub fn help_reading(self, mark: Option<crate::Color>, name: &str, value: &str) -> Self {
+        let mut row = String::with_capacity(name.len() + value.len() + HELP_MARK_LEN + 2);
+        if let Some(c) = mark {
+            row.push(HELP_MARK);
+            for v in [c.r, c.g, c.b, c.a] {
+                row.push_str(&format!("{:08x}", v.to_bits()));
+            }
+        }
+        let plain = |s: &str| s.replace([HELP_KEY, HELP_ROW, HELP_VALUE, HELP_MARK], " ");
+        row.push_str(&plain(name));
+        row.push(HELP_VALUE);
+        row.push_str(&plain(value));
+        self.help_row(row)
     }
     /// Keycaps drawn after this element's [`El::help`] text, as a web tooltip shows its
     /// command's keybind: `.help("Toggle review").help_keys(["Ctrl", "Shift", "R"])`, or with

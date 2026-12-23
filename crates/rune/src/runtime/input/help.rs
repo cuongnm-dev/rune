@@ -99,7 +99,19 @@ struct TipRow {
     ch: f32,
     caps: Vec<TipCap>,
     keys_w: f32,
+    /// `El::help_reading`: its mark, and its value with the width it takes.
+    mark: Option<Color>,
+    value: Option<(std::rc::Rc<parley::Layout<crate::text::Ink>>, f32)>,
+    /// What the mark takes before the words.
+    lead: f32,
 }
+
+/// A reading's mark, a side; the space after it; and the least space between a name and its value.
+const MARK: f32 = 8.0;
+const MARK_GAP: f32 = 6.0;
+const VALUE_GAP: f32 = 16.0;
+/// How strong a reading's name is beside its value, which leads.
+const NAME_INK: f32 = 0.72;
 
 fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
@@ -518,8 +530,17 @@ impl RuntimeCore {
         let mut rows = Vec::new();
         let mut key_idx: u32 = 0;
         for row in d.text.split(crate::el::HELP_ROW) {
+            let (mark, row) = crate::el::help_mark(row);
             let mut parts = row.split(crate::el::HELP_KEY);
             let words = parts.next().unwrap_or_default();
+            let (words, value) = words.split_once(crate::el::HELP_VALUE).map_or((words, None), |(w, v)| (w, Some(v)));
+            let value = value.map(|v| {
+                let l = self.text.layout_rich(v, &[], look.font, s, None);
+                let w = (l.full_width() / s).ceil();
+                (l, w)
+            });
+            let lead = if mark.is_some() { MARK + MARK_GAP } else { 0.0 };
+            let value_w = value.as_ref().map_or(0.0, |v| v.1 + if words.is_empty() { 0.0 } else { VALUE_GAP });
             let caps: Vec<_> = parts.map(|k| {
                 let explicit = d.icons.iter().find(|&&(idx, _)| idx == key_idx).map(|&(_, ic)| ic);
                 key_idx += 1;
@@ -538,10 +559,11 @@ impl RuntimeCore {
             let keys_w = if caps.is_empty() { 0.0 } else {
                 caps.iter().map(TipCap::width).sum::<f32>() + key.gap * (caps.len() - 1) as f32 + if words.is_empty() { 0.0 } else { key.lead }
             };
-            let layout = self.text.layout_rich(words, &[], look.font, s, Some((wrap - keys_w).max(1.0) * s));
+            let layout = self.text.layout_rich(words, &[], look.font, s, Some((wrap - keys_w - lead - value_w).max(1.0) * s));
             let (tw, th) = if words.is_empty() { (0.0, 0.0) } else { ((layout.full_width() / s).ceil(), (layout.height() / s).ceil()) };
+            let th = value.as_ref().map_or(th, |v| th.max((v.0.height() / s).ceil()));
             let ch = if caps.is_empty() { th } else { th.max(key.height) };
-            rows.push(TipRow { words: !words.is_empty(), layout, tw, th, ch, caps, keys_w });
+            rows.push(TipRow { words: !words.is_empty(), layout, tw, th, ch, caps, keys_w: keys_w + lead + value_w, mark, value, lead });
         }
         let gaps = look.row_gap * rows.len().saturating_sub(1) as f32;
         let w = rows.iter().map(|r| r.tw + r.keys_w).fold(0.0, f32::max) + 2.0 * pad_x;
@@ -677,6 +699,30 @@ impl RuntimeCore {
         // left, as the mirrored tooltip of a browser in Arabic or Hebrew does.
         let rtl = crate::labels::rtl();
         for row in &rows {
+            // A reading: its mark and name from the start edge, its value to the end edge.
+            if let Some((value, vw)) = &row.value {
+                let edge = |lead: f32, w: f32| if rtl { full[0] + full[2] - (pad_x + lead + w) * s } else { full[0] + (pad_x + lead) * s };
+                if let Some(mark) = row.mark {
+                    let at = [edge(0.0, MARK), top + ((row.ch - MARK) * 0.5 * s).round(), MARK * s, MARK * s].map(f32::round);
+                    self.instances.push(Instance {
+                        rect: rect_k(at),
+                        radii: [2.0 * s * k; 4],
+                        fill: premul(mark, alpha, srgb),
+                        border: [0.0; 4],
+                        params: [0.0, KIND_RECT, 0.0, 1.0],
+                        uv: [0.0; 4],
+                        clip: NO_CLIP,
+                        fade: crate::render::pack_fade([0.0; 4], NO_CLIP, NO_CLIP),
+                    });
+                }
+                if row.words {
+                    self.draw_tip_text(&row.layout, at_k([edge(row.lead, row.tw), top]), k, look.ink, alpha * NAME_INK);
+                }
+                let end = if rtl { full[0] + pad_x * s } else { full[0] + full[2] - (pad_x + vw) * s };
+                self.draw_tip_text(value, at_k([end, top]), k, look.ink, alpha);
+                top += (row.ch + look.row_gap) * s;
+                continue;
+            }
             let mut at = full[0] + pad_x * s;
             let words_at = if rtl { full[0] + full[2] - pad_x * s - row.tw * s } else { at };
             if row.words {

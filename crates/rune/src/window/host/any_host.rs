@@ -107,9 +107,10 @@ impl AnyHost for Host {
         // running link, a timer due sooner than a frame waits a frame (`timer_deadline`).
         let now = crate::time::now();
         let win = self.win.as_ref();
-        // A frame waiting for room in the swap chain comes when there is (`slot`): its timers
-        // would turn the loop at once until then.
-        let runtime = self.poll_deadline().filter(|_| !win.is_some_and(|w| w.paced() || w.waits_for_slot()));
+        // A frame waiting for room in the swap chain comes when there is (`slot`), and one a cap
+        // holds back at its own deadline (`ambient_pace`): their timers would turn the loop at
+        // once until then.
+        let runtime = self.poll_deadline().filter(|_| !win.is_some_and(|w| w.paced() || w.waits_for_slot()) && !self.ambient_holds());
         // A due timer whose frame is still on its way takes the frame's bound instead
         // (`TimerFrame`), so the loop sleeps rather than waking at once for a frame that can't
         // come.
@@ -323,16 +324,12 @@ impl Host {
                 self.paint(event_loop);
             }
         }
-        #[cfg(target_os = "windows")]
-        let ambient_deadline = self.ambient.deadline();
-        #[cfg(not(target_os = "windows"))]
-        let ambient_deadline: Option<Instant> = None;
         // Guard: never let the event loop rest with user input still queued for a drawable
         // window when neither a redraw nor an active display link is already on its way.
         if let Some(w) = self.shown_win()
             && queued_input_needs_redraw(
                 self.app.rt().has_input_waiting(),
-                self.life.uncovered() && !w.minimized() && !w.backing_off(now) && !w.waits_for_slot() && ambient_deadline.is_none(),
+                self.life.uncovered() && !w.minimized() && !w.backing_off(now) && !w.waits_for_slot() && !self.ambient_holds(),
                 w.paced(),
                 w.redraw.get(),
             )
@@ -559,6 +556,7 @@ impl Host {
         if matches!(cause, StartCause::ResumeTimeReached { .. } | StartCause::Poll)
             && self.poll_deadline().is_some_and(|deadline| deadline <= crate::time::now())
             && !self.win.as_ref().is_some_and(Win::waits_for_slot)
+            && !self.ambient_holds()
         {
             let hidden = self.shown_win().is_none();
             if hidden && !(launcher && self.hidden_launcher_renders()) {

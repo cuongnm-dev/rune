@@ -265,6 +265,16 @@ impl Host {
         })
     }
 
+    /// A cap holds the window's next frame back (`ambient_pace`): it draws at its own deadline,
+    /// and runs the timers due by then.
+    pub(in crate::window) fn ambient_holds(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        let holds = self.ambient.deadline().is_some();
+        #[cfg(not(target_os = "windows"))]
+        let holds = false;
+        holds
+    }
+
     /// Tells the runtime where the window's content is on screen, drawing a frame when that
     /// moves an `El::on_screen_layout` element.
     pub(in crate::window) fn sync_origin(&mut self) {

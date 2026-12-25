@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::frame::surface_stats::Pacing;
+use crate::platform::steering::*;
 
 /// Deterministic headless simulator of a macOS `CVDisplayLink` + host event loop on an injected
 /// clock. Models CoreVideo's cold-start delay (1.5 refreshes after `CVDisplayLinkStart` before the

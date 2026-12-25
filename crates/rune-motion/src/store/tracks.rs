@@ -67,11 +67,15 @@ impl AnimationStore {
         })
     }
 
-    /// When everything running only waits for a delayed start, holding still until then: the
-    /// store time the first of them starts. `None` while anything moves, or nothing waits. A
-    /// host can sleep until then rather than draw frames that show nothing new. Tracks on a
-    /// stopped clock don't count, as in [`running`](Self::running).
-    pub fn waiting_until(&self) -> Option<f64> {
+    /// The store time of the next frame anything running needs, when that isn't the very next
+    /// refresh: a delayed start holding still until then, or an animation with a frame rate of
+    /// its own (`Anim::rate`). `None` while anything moves at the display's rate, or nothing
+    /// waits. A host can sleep until then rather than draw frames that show nothing new, or
+    /// nothing asked for. Tracks on a stopped clock don't count, as in [`running`](Self::running).
+    ///
+    /// `time_scale` is how many store seconds pass in a second of the host's clock, which the
+    /// frame rates count in.
+    pub fn waiting_until(&self, time_scale: f64) -> Option<f64> {
         let mut first = f64::INFINITY;
         for &t in &self.active {
             let t = t as usize;
@@ -85,6 +89,9 @@ impl AnimationStore {
                 Mode::Due => first = first.min(self.now),
                 // A stopped clock never comes due on its own.
                 Mode::Frozen => {}
+                Mode::Moving if self.t_every[t] > 0.0 => {
+                    first = first.min(self.now + f64::from(self.t_every[t]) * time_scale);
+                }
                 // Moving, or settled and about to be retired: frames are needed now.
                 Mode::Moving | Mode::Settled => return None,
             }

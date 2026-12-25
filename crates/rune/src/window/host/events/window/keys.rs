@@ -28,6 +28,8 @@ impl Host {
                 pacing.set_focused(focused);
             }
         }
+        #[cfg(target_os = "windows")]
+        self.ambient.focus(focused);
         self.observability.report_focus(focused);
         // Deliver independently of drawable availability, including hide/occlusion.
         self.app.window_focus(focused);

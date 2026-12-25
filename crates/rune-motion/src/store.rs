@@ -178,6 +178,9 @@ pub struct AnimationStore {
     /// can skip it until [`mode`](Self::mode) says it moves. [`resample`](Self::resample)
     /// clears it wherever a track's timing or pose changes.
     t_held: Vec<bool>,
+    /// Seconds between the frames the track's last animation asks for (`Anim::rate`); 0 asks for
+    /// every refresh.
+    t_every: Vec<f32>,
     track_free: Vec<u32>,
 
     /// Index 0 stands for the store's own clock and is never read.
@@ -235,6 +238,7 @@ impl AnimationStore {
             t_meta: Vec::new(),
             t_clock: Vec::new(),
             t_held: Vec::new(),
+            t_every: Vec::new(),
             track_free: Vec::new(),
             clocks: Vec::new(),
             clock_free: Vec::new(),
@@ -276,6 +280,7 @@ impl AnimationStore {
         s.t_meta.reserve(tracks);
         s.t_clock.reserve(tracks);
         s.t_held.reserve(tracks);
+        s.t_every.reserve(tracks);
         s.active.reserve(tracks);
         s.touched.reserve(tracks);
         s.events.reserve(tracks * 2);
@@ -511,6 +516,7 @@ impl AnimationStore {
                 self.t_next_due[t] = f64::INFINITY;
                 self.t_slot[t] = NONE;
                 self.t_clock[t] = clock;
+                self.t_every[t] = 0.0;
                 self.resample(t);
                 t as u32
             }
@@ -523,6 +529,7 @@ impl AnimationStore {
                 self.t_slot.push(NONE);
                 self.t_clock.push(clock);
                 self.t_held.push(false);
+                self.t_every.push(0.0);
                 (self.t_meta.len() - 1) as u32
             }
         };
@@ -635,6 +642,7 @@ impl AnimationStore {
             }
         }
         if changed {
+            self.t_every[t] = every(anim);
             self.commit_scheduled(t, max_end, anim.token);
         } else if anim.token != 0 {
             if self.t_slot[t] == NONE {
@@ -689,10 +697,14 @@ impl AnimationStore {
                 end = end.max(now + dur as f64);
             }
         }
+        self.t_every[t] = every(anims[0]).min(every(anims[1]));
         let token = if anims[1].token != 0 { anims[1].token } else { anims[0].token };
         self.commit_scheduled(t, end, token);
     }
 }
+
+/// Seconds between the frames `anim` asks for, 0 for every refresh.
+fn every(anim: Anim) -> f32 { anim.rate.step_secs().map_or(0.0, |secs| secs as f32) }
 
 impl Meta {
     fn new(node: NodeId, prop: PropId, class: PropClass, generation: u32, node_next: u32) -> Meta {

@@ -140,12 +140,46 @@ fn a_due_delayed_start_keeps_its_immediate_wake_until_ticked() {
     // Due, and the tick that would apply it hasn't run: an immediate wake, not motion.
     s.set_time(1.0);
     assert!(s.running());
-    assert_eq!(s.waiting_until(), Some(1.0));
+    assert_eq!(s.waiting_until(1.0), Some(1.0));
     s.set_time(1.25);
-    assert_eq!(s.waiting_until(), Some(1.25), "and it stays due until a tick applies it");
+    assert_eq!(s.waiting_until(1.0), Some(1.25), "and it stays due until a tick applies it");
     assert_eq!(s.get(N, X), Some(0.0), "nothing has moved yet");
     s.tick();
     assert!(s.get(N, X).unwrap() > 0.0, "the tick starts it");
+}
+
+#[test]
+fn an_animation_with_a_frame_rate_asks_for_its_next_frame_only_then() {
+    const Y: Prop<f32> = Prop::custom(65, PropClass::Spatial);
+    let mut s = AnimationStore::new();
+    s.set(N, X, 0.0);
+    s.set(N, Y, 0.0);
+    s.animate(N, X, 100.0, motion::SETTLE.fps(25.0));
+    s.tick_at(0.1);
+    let x = s.get(N, X).unwrap();
+    assert!(x > 0.0 && x < 100.0);
+    assert!((s.waiting_until(1.0).unwrap() - 0.14).abs() < 1e-6);
+    assert!((s.waiting_until(0.5).unwrap() - 0.12).abs() < 1e-6, "25 frames a second of the host's clock");
+    // Anything at the display's rate needs the next refresh, and shows the slower one with it.
+    s.animate(N, Y, 100.0, motion::SETTLE);
+    assert_eq!(s.waiting_until(1.0), None);
+    s.tick_at(0.11);
+    assert!(s.get(N, X).unwrap() > x);
+    s.set(N, Y, 0.0);
+    // Retargeting without a rate goes back to every refresh.
+    s.animate(N, X, 0.0, motion::SETTLE);
+    assert_eq!(s.waiting_until(1.0), None);
+    // It still settles where it was sent, and then asks for nothing.
+    s.animate(N, X, 40.0, motion::SETTLE.fps(25.0));
+    let mut frames = 0;
+    while let Some(at) = s.waiting_until(1.0) {
+        s.tick_at(at);
+        frames += 1;
+        assert!(frames < 200, "it must settle");
+    }
+    s.tick();
+    assert_eq!(s.get(N, X), Some(40.0));
+    assert!(!s.running());
 }
 
 #[test]

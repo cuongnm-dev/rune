@@ -97,6 +97,7 @@ impl AnimationStore {
                 let l0 = self.t_lane0[t] as usize;
                 let now = self.time_of(t);
                 let eps = self.t_meta[t].class.eps(self.pixel_scale);
+                self.t_every[t] = 0.0;
                 for i in 0..n {
                     let l = l0 + i;
                     let (x, v) = (cur[i], vel[i]);

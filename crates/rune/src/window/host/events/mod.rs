@@ -136,6 +136,8 @@ impl Host {
                 crate::haptics::flush_live(self.app.rt_mut(), self.life.uncovered() && !l.minimized());
                 if self.app.rt_mut().take_urgent_frame() && !l.backing_off(now) {
                     l.admit_urgent_frame();
+                    #[cfg(target_os = "windows")]
+                    self.ambient.admit_once();
                 }
             } else {
                 self.clipboard.flush_core(self.app.rt_mut());

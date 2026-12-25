@@ -51,9 +51,9 @@ fn only_waiting_isnt_running() {
     let mut s = scene();
     s.insert_delayed(NodeId(1), spec(), Mount::Animated, 0.3);
     s.frame_at(0.1);
-    assert!((s.store().waiting_until().unwrap() - 0.3).abs() < 1e-6);
+    assert!((s.store().waiting_until(1.0).unwrap() - 0.3).abs() < 1e-6);
     s.frame_at(0.31);
-    assert_eq!(s.store().waiting_until(), None, "the entrance moves");
+    assert_eq!(s.store().waiting_until(1.0), None, "the entrance moves");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_node_clock_stretches_the_delay() {
     s.insert_delayed(id, spec(), Mount::Animated, 0.3);
     s.set_time_scale(id, 0.5);
     s.frame_at(0.1);
-    assert!((s.store().waiting_until().unwrap() - 0.6).abs() < 1e-6, "0.3 s at half speed");
+    assert!((s.store().waiting_until(1.0).unwrap() - 0.6).abs() < 1e-6, "0.3 s at half speed");
     s.frame_at(0.59);
     assert_eq!(s.presented(id).unwrap().opacity, 0.0);
     s.frame_at(0.7);

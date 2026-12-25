@@ -486,6 +486,8 @@ impl Host {
                     && !w.backing_off(now)
                 {
                     w.admit_urgent_frame();
+                    #[cfg(target_os = "windows")]
+                    self.ambient.admit_once();
                 }
                 let can_hold = shown && self.can_hold_frame(self.app.compositor_animating(), now);
                 let requested = self.arm_or_redraw_frame_hold(asked_hold, can_hold, now);

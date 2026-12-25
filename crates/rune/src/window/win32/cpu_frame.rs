@@ -322,6 +322,7 @@ impl FrameHost for CpuWindowFrame<'_> {
         }
         let Some(l) = self.host.win.as_ref() else { return Gate::Skip };
         if !owed && !handing && !self.resizing && l.backing_off(crate::time::now()) { return Gate::Skip; }
+        if !self.host.ambient_admits(owed || handing || cover_owed || hidden || self.resizing) { return Gate::Skip; }
         let Some(l) = self.host.win.as_mut() else { return Gate::Skip };
         l.timer_frame.drawn();
         if self.host.native_handle.native.number.load(Ordering::Relaxed) == 0 {
@@ -330,6 +331,7 @@ impl FrameHost for CpuWindowFrame<'_> {
         if !hidden { self.host.meter.redraw(l.paced_for_stats()); }
         self.owed = owed;
         self.hidden = hidden;
+        self.host.ambient.drawing(crate::time::now());
         Gate::Draw
     }
 
@@ -614,6 +616,7 @@ impl FrameHost for CpuWindowFrame<'_> {
     fn settle(&mut self, submitted: Instant, info: &StepInfo) {
         let now = self.now.unwrap_or(submitted);
         self.host.meter.presented();
+        self.host.ambient.presented(submitted);
         crate::haptics::flush_live(self.host.app.rt_mut(), false);
         self.frame_scope.end();
         self.host.frame_reports.set_cache_counts(self.host.app.rt().cache_counts());

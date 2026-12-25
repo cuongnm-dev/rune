@@ -5,6 +5,8 @@ use crate::render::Gpu;
 use crate::render::Renderer;
 use crate::runtime::RuntimeCore;
 
+#[cfg(all(not(target_arch = "wasm32"), any(test, target_os = "windows")))]
+pub(in crate::window) mod ambient_pace;
 #[cfg(not(target_arch = "wasm32"))]
 pub(in crate::window) mod backoff;
 pub(in crate::window) mod configure;

@@ -25,6 +25,8 @@ impl Host {
                     pacing.set_focused(focused);
                 }
             }
+            #[cfg(target_os = "windows")]
+            self.ambient.focus(focused);
             if focused {
                 self.app.window_focus(true);
             }

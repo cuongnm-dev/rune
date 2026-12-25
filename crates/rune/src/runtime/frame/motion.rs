@@ -88,8 +88,9 @@ impl RuntimeCore {
         let (mut animating, exited) = (out.animating, !out.exited.is_empty());
         self.paint.begin_frame();
         // Tracks that only wait for a delayed start (`El::enter_delay`, a delayed `Anim`)
-        // draw nothing new until it: sleep, and wake for it after the build.
-        let mut waits = if animating { self.scene.store().waiting_until() } else { None };
+        // draw nothing new until it, and ones with a frame rate of their own (`Anim::rate`) ask
+        // for nothing sooner than their next frame: sleep, and wake for it after the build.
+        let mut waits = if animating { self.scene.store().waiting_until(f64::from(self.time_scale)) } else { None };
         if waits.is_some() { animating = false; }
         let mut sources = if animating { AnimSource::TRACKS } else { 0 };
         if exited {
@@ -127,7 +128,7 @@ impl RuntimeCore {
             let live = self.latch_live(took);
             if live { sources |= AnimSource::LIVE; }
             let running = self.scene.store().running();
-            waits = running.then(|| self.scene.store().waiting_until()).flatten();
+            waits = running.then(|| self.scene.store().waiting_until(f64::from(self.time_scale))).flatten();
             if running && waits.is_none() { sources |= AnimSource::TRACKS; } else { sources &= !AnimSource::TRACKS; }
             animating = sources != 0;
             self.scene.present();
@@ -167,7 +168,7 @@ impl RuntimeCore {
         // store now even though the tick ran before `build`: fold it into `sources` / `waits` so
         // traces, `reveal_fps`, and `loop_step` see it before the next frame.
         if self.scene.store().running() {
-            waits = self.scene.store().waiting_until();
+            waits = self.scene.store().waiting_until(f64::from(self.time_scale));
             if waits.is_none() {
                 animating |= source(true, AnimSource::TRACKS);
             }

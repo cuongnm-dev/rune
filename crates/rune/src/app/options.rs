@@ -688,8 +688,10 @@ impl<S: 'static> App<S> {
     /// tails wake on their timer at `reveal_fps` while any concurrent unsteered animation (such as
     /// timeline growth or scroll following a stream) paces at `ambient_fps`.
     ///
-    /// Enforced on macOS `DisplayLink` windows today; Windows, Linux, web, overlays, and
-    /// headless runs ignore it (matching [`FrameEncoded::presents_at`](crate::FrameEncoded::presents_at)).
+    /// Enforced on macOS `DisplayLink` windows and on Windows, where a frame waits for a whole
+    /// number of the display's refreshes: `60.0` draws every second refresh at 100 Hz (50 fps)
+    /// and at 120 Hz, and changes nothing at 60 Hz. Linux, the web, overlays and headless runs
+    /// ignore it.
     ///
     /// ```no_run
     /// use rune::{App, AppSpec, text};
@@ -714,7 +716,7 @@ impl<S: 'static> App<S> {
     /// prior steered window immediately so this cap applies on the next tick; live input over
     /// the unfocused window (such as trackpad scrolling) lifts the cap immediately. Composes
     /// monotonically with `ambient_fps`, Low Power Mode, and thermal pressure (lowest rate
-    /// wins). Enforced on macOS `DisplayLink` windows today.
+    /// wins). Enforced where [`Self::ambient_fps`] is.
     ///
     /// ```no_run
     /// use rune::{App, AppSpec, text};

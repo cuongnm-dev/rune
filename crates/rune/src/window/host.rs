@@ -103,6 +103,9 @@ pub(in crate::window) struct Host {
     pub(in crate::window) wake: Waker,
     #[cfg(target_os = "macos")]
     pub(in crate::window) pacing_config: PacingConfig,
+    /// Holds unsteered motion to `App::ambient_fps`, which the display link does on macOS.
+    #[cfg(target_os = "windows")]
+    pub(in crate::window) ambient: crate::window::surface::ambient_pace::AmbientPace,
     /// Shown, hidden or closed for good; `win` holds the window while it has one.
     pub(in crate::window) life: Life,
     /// False for windows `App::window` added: they live as long as the loop, never keep it.
@@ -223,21 +226,43 @@ impl Host {
         {
             pacing.note_input(at);
         }
+        // The frame a cap held back draws with this input rather than after it.
+        #[cfg(target_os = "windows")]
+        if self.ambient.input(at) && let Some(w) = &self.win { w.request_redraw(); }
         self.frame_reports.note_input_dispatch(at);
     }
 
-    /// Calls [`Self::note_input`] with `crate::time::now()` only when macOS display pacing or an
-    /// active frame-report consumer needs the timestamp (avoiding extra clock reads when off).
+    /// Calls [`Self::note_input`] with `crate::time::now()` only when macOS display pacing, a
+    /// Windows frame cap or an active frame-report consumer needs the timestamp (avoiding extra
+    /// clock reads when off).
     pub(in crate::window) fn note_input_now(&mut self) {
         #[cfg(target_os = "macos")]
         let needs_pacing = self.win.as_ref().is_some_and(|w| w.native.pacing.is_some());
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        let needs_pacing = self.ambient.on();
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let needs_pacing = false;
         if needs_pacing || self.frame_reports.wants_input_clock() {
             self.note_input(crate::time::now());
         } else {
             self.frame_reports.clear_input();
         }
+    }
+
+    /// Whether the frame about to draw may: an `App::ambient_fps` or `App::unfocused_fps` cap
+    /// holds one back that comes too soon after the last (`ambient_pace`). `owed` is a frame no
+    /// cap may hold: one drawn while the user resizes, or that the window must draw now.
+    #[cfg(target_os = "windows")]
+    pub(in crate::window) fn ambient_admits(&mut self, owed: bool) -> bool {
+        if !self.ambient.on() { return true; }
+        let now = crate::time::now();
+        let Some(w) = &self.win else { return true };
+        if owed || self.trace.is_some() || w.first_frame.deadline().is_some() { return true; }
+        let window = &w.window;
+        self.ambient.admits(now, |previous| {
+            let mhz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
+            crate::platform::win32::vsync_grid(now, mhz, previous)
+        })
     }
 
     /// Tells the runtime where the window's content is on screen, drawing a frame when that

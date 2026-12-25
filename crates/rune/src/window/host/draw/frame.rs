@@ -30,6 +30,9 @@ impl FrameHost for WindowFrame<'_> {
         // A missed frame's retry, or the timer pacing unpaced motion: input waits for it, and
         // `new_events` runs due timers meanwhile.
         if !self.resizing && l.backing_off(crate::time::now()) { return Gate::Skip; }
+        // Motion nothing steers waits for its turn under the app's cap (`ambient_pace`).
+        #[cfg(target_os = "windows")]
+        if !self.host.ambient_admits(owed || hidden || self.resizing) { return Gate::Skip; }
         // A device that died (a driver reset, a GPU removed, a resume from Modern Standby) and a
         // surface that refused its configuration can draw nothing: the window makes both again
         // before this frame, or waits out a retry of its own (`SurfaceRetries`) and then gives
@@ -190,6 +193,8 @@ impl FrameHost for WindowFrame<'_> {
         let quiet = quiet && self.state.shown.is_none() && !l.native.materials.native();
         #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
         let quiet = quiet && !l.native.materials.native();
+        #[cfg(target_os = "windows")]
+        self.host.ambient.drawing(crate::time::now());
         if quiet {
             #[cfg(target_os = "macos")]
             l.set_live_resize(false);
@@ -621,6 +626,8 @@ impl FrameHost for WindowFrame<'_> {
         }
         crate::haptics::flush_live(self.host.app.rt_mut(), !self.state.hidden);
         self.host.meter.presented();
+        #[cfg(target_os = "windows")]
+        self.host.ambient.presented(submitted);
         #[cfg(target_os = "macos")]
         if let Some(l) = self.host.win.as_mut() {
             l.redraw_step(RedrawEvent::DrewOutsidePaint);

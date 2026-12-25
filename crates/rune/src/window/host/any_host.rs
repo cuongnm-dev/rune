@@ -131,8 +131,13 @@ impl AnyHost for Host {
         let video_opaque = win.and_then(|w| w.native.video_layers.opaque_deadline());
         #[cfg(not(target_os = "windows"))]
         let video_opaque = None;
+        #[cfg(target_os = "windows")]
+        let ambient = self.ambient.deadline();
+        #[cfg(not(target_os = "windows"))]
+        let ambient = None;
         runtime.into_iter()
             .chain(handover)
+            .chain(ambient)
             .chain(covered_draw)
             .chain(resize_sync)
             .chain(video_opaque)
@@ -318,12 +323,16 @@ impl Host {
                 self.paint(event_loop);
             }
         }
+        #[cfg(target_os = "windows")]
+        let ambient_deadline = self.ambient.deadline();
+        #[cfg(not(target_os = "windows"))]
+        let ambient_deadline: Option<Instant> = None;
         // Guard: never let the event loop rest with user input still queued for a drawable
         // window when neither a redraw nor an active display link is already on its way.
         if let Some(w) = self.shown_win()
             && queued_input_needs_redraw(
                 self.app.rt().has_input_waiting(),
-                self.life.uncovered() && !w.minimized() && !w.backing_off(now) && !w.waits_for_slot(),
+                self.life.uncovered() && !w.minimized() && !w.backing_off(now) && !w.waits_for_slot() && ambient_deadline.is_none(),
                 w.paced(),
                 w.redraw.get(),
             )
@@ -532,6 +541,8 @@ impl Host {
             self.life.cover(Cover::Surface, false);
             if launcher || self.life.shown() { w.request_redraw(); }
         }
+        #[cfg(target_os = "windows")]
+        if self.ambient.woke(crate::time::now()) && (launcher || self.life.shown()) && let Some(w) = &self.win { w.request_redraw(); }
         self.tick_frame_hold(crate::time::now());
         let now = crate::time::now();
         self.rest_step(RestEvent::Woke { now });

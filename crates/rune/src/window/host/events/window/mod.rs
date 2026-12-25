@@ -56,6 +56,8 @@ impl Host {
             && let Some(w) = &mut self.win
         {
             let _ = w.native.poll_pace.step(crate::window::poll_pace::PollPaceEvent::DisplayChanged);
+            #[cfg(target_os = "windows")]
+            self.ambient.display_changed();
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
             if self.wayland {
                 crate::platform::wayland::pointer::note_window_output_changed(&w.window);

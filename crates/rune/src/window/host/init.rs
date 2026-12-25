@@ -95,9 +95,9 @@ pub(super) struct HostInit {
     pub(super) on_frame_encoded: Option<crate::frame::encoded::OnFrameEncoded>,
     pub(super) observability: crate::frame::stage::HostObservability,
     pub(super) on_frame_presented: Option<crate::frame::presented::OnFramePresented>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(super) ambient_period: Option<std::time::Duration>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(super) unfocused_period: Option<std::time::Duration>,
     pub(super) geometry: SpecGeometry,
     pub(super) args: Args,
@@ -169,9 +169,9 @@ impl Host {
             Some(native_handle.key()),
         );
         let on_frame_presented = app.on_frame_presented.take();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         let ambient_period = app.ambient_period;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         let unfocused_period = app.unfocused_period;
         let macos_window = std::mem::take(&mut app.macos_window);
         let windows_window = std::mem::take(&mut app.windows_window);
@@ -304,9 +304,9 @@ impl Host {
             on_frame_encoded,
             observability,
             on_frame_presented,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             ambient_period,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             unfocused_period,
             geometry,
             args,
@@ -371,9 +371,9 @@ impl Host {
             on_frame_encoded,
             observability,
             on_frame_presented,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             ambient_period,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             unfocused_period,
             mut geometry,
             mut args,
@@ -535,6 +535,8 @@ impl Host {
             frame_presented,
             #[cfg(target_os = "macos")]
             pacing_config: PacingConfig { ambient_period, unfocused_period, focused: true },
+            #[cfg(target_os = "windows")]
+            ambient: crate::window::surface::ambient_pace::AmbientPace::new(ambient_period, unfocused_period),
             life: Life::Unopened,
             keeps_loop,
             geometry,

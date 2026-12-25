@@ -1,6 +1,7 @@
 //! What a value animates on, and how a new animation meets the one already running.
 
 use crate::easing::Easing;
+use crate::rate::AnimRate;
 use crate::spring::{Spring, SpringPair};
 
 /// The shape of one animation segment.
@@ -37,6 +38,7 @@ impl Curve {
             blend: Blend::Proportional,
             velocity: Velocity::Zero,
             token: 0,
+            rate: AnimRate::DISPLAY_RATE,
         }
     }
     pub const fn linear(duration: f32) -> Curve {
@@ -150,11 +152,14 @@ pub struct Anim {
     /// Non-zero: a `MotionEvent::Completed { token }` fires when this animation settles (or is
     /// replaced, with `finished: false`). SwiftUI's `withAnimation(_:completion:)`.
     pub token: u64,
+    /// How often the host draws a frame for this animation while nothing else needs one
+    /// ([`AnimExt::fps`]); [`AnimRate::DISPLAY_RATE`] draws at every refresh.
+    pub rate: AnimRate,
 }
 
 impl Anim {
     pub const fn new(curve: Curve) -> Anim {
-        Anim { curve, delay: 0.0, blend: Blend::Auto, velocity: Velocity::Inherit, token: 0 }
+        Anim { curve, delay: 0.0, blend: Blend::Auto, velocity: Velocity::Inherit, token: 0, rate: AnimRate::DISPLAY_RATE }
     }
     pub const INSTANT: Anim = Anim::new(Curve::Instant);
 
@@ -214,6 +219,14 @@ pub trait AnimExt: Into<Anim> + Sized {
     }
     fn completion(self, token: u64) -> Anim {
         Anim { token, ..self.into() }
+    }
+    /// Draws this animation at `fps` rather than at every refresh, as [`crate::LoopSpec::fps`]
+    /// does for a loop: small motion that runs for a long time (a mascot following its pose, an
+    /// ambient drift) then costs a frame only that often. It moves by the time that passed, so
+    /// its speed and where it lands don't change. Anything else that moves draws at its own rate
+    /// and shows this one with it. Zero, negative and non-finite rates draw at every refresh.
+    fn fps(self, fps: f32) -> Anim {
+        Anim { rate: AnimRate::from_fps(fps), ..self.into() }
     }
 }
 impl<T: Into<Anim>> AnimExt for T {}

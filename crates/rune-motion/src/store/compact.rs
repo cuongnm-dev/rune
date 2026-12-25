@@ -61,6 +61,7 @@ impl AnimationStore {
             self.t_meta = Vec::new();
             self.t_clock = Vec::new();
             self.t_held = Vec::new();
+            self.t_every = Vec::new();
             self.track_free = Vec::new();
             self.extra = Vec::new();
             self.extra_free = NONE;
@@ -106,6 +107,7 @@ impl AnimationStore {
         let mut t_meta = Vec::with_capacity(live_tracks);
         let mut t_clock = Vec::with_capacity(live_tracks);
         let mut t_held = Vec::with_capacity(live_tracks);
+        let mut t_every = Vec::with_capacity(live_tracks);
         let mut index = FxMap::with_capacity_and_hasher(live_tracks, Default::default());
         let mut node_head = FxMap::with_capacity_and_hasher(self.node_head.len(), Default::default());
 
@@ -170,6 +172,7 @@ impl AnimationStore {
             t_meta.push(meta);
             t_clock.push(self.t_clock[old_t]);
             t_held.push(self.t_held[old_t]);
+            t_every.push(self.t_every[old_t]);
         }
 
         let remap_ids = |ids: &mut Vec<TrackId>, old_meta: &[super::Meta]| {
@@ -208,6 +211,7 @@ impl AnimationStore {
         self.t_meta = t_meta;
         self.t_clock = t_clock;
         self.t_held = t_held;
+        self.t_every = t_every;
         self.track_free = Vec::new();
         self.extra = extra;
         self.extra_free = NONE;

@@ -90,14 +90,14 @@ pub(super) fn subtree_end(nodes: &[Node], i: usize) -> usize {
 }
 
 fn slides(spec: Option<&rune_motion::LoopSpec>) -> bool {
-    matches!(spec.map(|l| l.kind), Some(rune_motion::LoopKind::Slide { .. } | rune_motion::LoopKind::SlideEased { .. }))
+    spec.is_some_and(|l| l.kind.slide().is_some())
 }
 
 /// A slide that moves only sideways. Text paints only the lines in its clip's band, plus two ems
 /// either side (`content.rs`), so a window moving up or down could uncover a line paint never
 /// drew, which no step can draw.
 fn sideways(spec: Option<&rune_motion::LoopSpec>) -> bool {
-    matches!(spec.map(|l| l.kind), Some(rune_motion::LoopKind::Slide { from, to } | rune_motion::LoopKind::SlideEased { from, to, .. }) if from[1] == 0.0 && to[1] == 0.0)
+    spec.and_then(|l| l.kind.slide()).is_some_and(|(from, to, _)| from[1] == 0.0 && to[1] == 0.0)
 }
 
 /// Paint's test for whether a box at `r` (x0, y0, x1, y1) under `clip` shows (`build`).

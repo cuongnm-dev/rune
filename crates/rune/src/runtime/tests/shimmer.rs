@@ -409,3 +409,46 @@ fn finite_slide_shimmer_plays_n_times_rests_idle_replays_on_key_and_respects_red
     assert!(spin.frame(0.0));
     assert!(spin.frame(5.0), "rotation ignores loop_times and stays active");
 }
+
+/// The same shimmer, as a view that never builds again, at a rate of its own.
+fn paced_view(s: &Shimmer, _: &mut Cx<Shimmer>) -> El {
+    let font = TextStyle::new(13.0, 400.0);
+    let (w, x0, x1) = (s.band, -s.band, LABEL_W);
+    let spec = |a: f32, b: f32| rune_motion::LoopSpec::slide(period(s), [a, 0.0], [b, 0.0]).easing(rune_motion::Easing::LINEAR).fps(30.0);
+    let lit = el().key("lit").absolute(0.0, 0.0).w(w).h_full().looping(spec(-x0 / w, -x1 / w))
+        .child(text("Working").font(font).color(LIT).absolute(0.0, 0.0));
+    let sheen = el().key("sheen").absolute(0.0, 0.0).w(w).h_full().clip_fade(w / 2.0, 0.0, w / 2.0, 0.0).looping(spec(x0 / w, x1 / w)).child(lit);
+    crate::row().size(400.0, 60.0).pl(12.0).pt(12.0).child(crate::row().child(text("Working").key("label").font(font).color(DIM)).child(sheen))
+}
+
+/// A slide with a rate sleeps between its frames, which are loop-only steps while nothing comes
+/// into view, and the bright copy stays on the label.
+#[test]
+fn a_shimmer_with_a_frame_rate_sleeps_between_its_steps() {
+    let mut rt = Runtime::new(base(), paced_view, (400.0, 60.0), Env::new(true, 2.0));
+    rt.wall_start = Some(crate::time::now());
+    assert!(!rt.frame(0.0), "nothing asks for the display's next frame");
+    let due = rt.wake_deadline().expect("the slide wakes the window");
+    // The deadline is on the wall clock, read a moment after the frame began.
+    assert!(due > 1.0 / 30.0 - 0.001, "first wake at {due}");
+    let mut steps = 0;
+    for _ in 0..24 {
+        let due = rt.wake_deadline().expect("the slide wakes the window again");
+        rt.wall_start = Some(crate::time::now() - std::time::Duration::from_secs_f64(due + 0.001));
+        let dt = due + 0.001 - rt.clock;
+        match rt.core_mut().loop_step(dt) {
+            Ok(patched) => {
+                assert!(!patched.is_empty());
+                steps += 1;
+            }
+            // A letter comes into the window or leaves it: an ordinary frame draws that.
+            Err(why) => {
+                assert_eq!(why, "a slide shows or hides something");
+                assert!(!rt.frame(dt), "the window sleeps after an ordinary frame too");
+            }
+        }
+        let w = worst_of(&rt, 0.0);
+        assert!(w.abs() < GLYPH_PX, "the bright copy is {w} px off the label");
+    }
+    assert!(steps >= 8, "{steps} of 24 frames were loop-only steps");
+}

@@ -23,6 +23,20 @@ pub enum LoopKind {
     Slide { from: [f32; 2], to: [f32; 2] },
     /// A `Slide` swept along `easing` instead of ease-in-out ([`LoopSpec::easing`]).
     SlideEased { from: [f32; 2], to: [f32; 2], easing: Easing },
+    /// A slide sampled on its own timer at `fps` Hz ([`LoopSpec::fps`]).
+    SlidePaced { from: [f32; 2], to: [f32; 2], easing: Easing, fps: f32 },
+}
+
+impl LoopKind {
+    /// Where a slide starts and ends, in fractions of the node's own size, and the curve it
+    /// sweeps along; `None` for the other kinds.
+    pub const fn slide(self) -> Option<([f32; 2], [f32; 2], Easing)> {
+        match self {
+            Self::Slide { from, to } => Some((from, to, Easing::EASE_IN_OUT)),
+            Self::SlideEased { from, to, easing } | Self::SlidePaced { from, to, easing, .. } => Some((from, to, easing)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,12 +75,18 @@ impl LoopSpec {
     /// The curve a slide sweeps along each period, ease-in-out by default; `Easing::LINEAR`
     /// sweeps at a constant speed (a shimmer). Only slides take a curve; other kinds keep theirs.
     pub const fn easing(mut self, easing: Easing) -> Self {
-        if let LoopKind::Slide { from, to } | LoopKind::SlideEased { from, to, .. } = self.kind {
-            self.kind = LoopKind::SlideEased { from, to, easing };
+        match self.kind {
+            LoopKind::Slide { from, to } | LoopKind::SlideEased { from, to, .. } => {
+                self.kind = LoopKind::SlideEased { from, to, easing };
+            }
+            LoopKind::SlidePaced { from, to, fps, .. } => {
+                self.kind = LoopKind::SlidePaced { from, to, easing, fps };
+            }
+            _ => {}
         }
         self
     }
-    /// Sample rate in Hz for a rotation or opacity cycle, defaulting to [`Cycle::DISPLAY_RATE`]
+    /// Sample rate in Hz for a rotation, slide, scale, sequence or opacity cycle, defaulting to [`Cycle::DISPLAY_RATE`]
     /// (`0.0`, every display frame). Positive finite values clamp to `>= 1.0` Hz and wake on their
     /// own timer ([`LoopTrack::frame_interval`]); `Cycle::DISPLAY_RATE`, non-positive, or
     /// non-finite values return to display-rate sampling. Other loop kinds keep theirs.
@@ -99,6 +119,17 @@ impl LoopSpec {
                     LoopKind::ScalePaced { low, high, fps: hz }
                 };
             }
+            LoopKind::Slide { .. } if hz == Cycle::DISPLAY_RATE => {}
+            LoopKind::Slide { from, to } => {
+                self.kind = LoopKind::SlidePaced { from, to, easing: Easing::EASE_IN_OUT, fps: hz };
+            }
+            LoopKind::SlideEased { from, to, easing } | LoopKind::SlidePaced { from, to, easing, .. } => {
+                self.kind = if hz == Cycle::DISPLAY_RATE {
+                    LoopKind::SlideEased { from, to, easing }
+                } else {
+                    LoopKind::SlidePaced { from, to, easing, fps: hz }
+                };
+            }
             LoopKind::Sequence(mut seq) => {
                 seq.fps = hz;
                 self.kind = LoopKind::Sequence(seq);
@@ -122,13 +153,13 @@ const fn normalize_fps(fps: f32) -> f32 {
 }
 
 const fn is_slide(kind: LoopKind) -> bool {
-    matches!(kind, LoopKind::Slide { .. } | LoopKind::SlideEased { .. })
+    kind.slide().is_some()
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct LoopTrack {
     spec: LoopSpec,
-    /// Finite repetition count for slide loops (`Slide` / `SlideEased`); `None` repeats forever.
+    /// Finite repetition count for slide loops (`Slide`, `SlideEased`, `SlidePaced`); `None` repeats forever.
     times: Option<u32>,
     phase: Phase,
     phase0: f64,
@@ -153,7 +184,7 @@ impl LoopTrack {
         Self { spec, times: None, phase: Phase::Playing { since: now + spec.delay }, phase0: 0.0,
             amplitude: Animated::new(1.0).with_class(PropClass::Opacity) }
     }
-    /// Starts a track whose slide loop (`LoopKind::Slide` or `LoopKind::SlideEased`) plays
+    /// Starts a track whose slide loop ([`LoopKind::slide`]) plays
     /// `times` periods and then rests at its end pose (`to`), matching CSS
     /// `animation-iteration-count` with `animation-fill-mode: forwards`.
     ///
@@ -312,7 +343,7 @@ impl LoopTrack {
     pub fn frame_interval(&self) -> Option<f64> {
         match self.spec.kind {
             LoopKind::OpacityCycle(c) => c.frame_interval(),
-            LoopKind::RotationPaced { fps } | LoopKind::ScalePaced { fps, .. } => {
+            LoopKind::RotationPaced { fps } | LoopKind::ScalePaced { fps, .. } | LoopKind::SlidePaced { fps, .. } => {
                 let hz = normalize_fps(fps);
                 (hz != Cycle::DISPLAY_RATE).then(|| 1.0 / f64::from(hz))
             }
@@ -337,7 +368,7 @@ impl LoopTrack {
             LoopKind::Sequence(_) => self.pose(now, reduced).unwrap().opacity,
             LoopKind::OpacityCycle(c) => if reduced { c.still } else { c.sample(wall) },
             LoopKind::Rotation | LoopKind::RotationPaced { .. } => phase * core::f32::consts::TAU,
-            LoopKind::Slide { .. } | LoopKind::SlideEased { .. }
+            LoopKind::Slide { .. } | LoopKind::SlideEased { .. } | LoopKind::SlidePaced { .. }
             | LoopKind::Scale { .. } | LoopKind::ScalePaced { .. }
             | LoopKind::Shadow(_) => 1.0,
             LoopKind::Opacity { low, high } => {
@@ -380,11 +411,7 @@ impl LoopTrack {
     }
     /// A `Slide`'s offset in fractions of the node's own size.
     pub fn offset(&self, now: f64, reduced: bool) -> Option<[f32; 2]> {
-        let (from, to, easing) = match self.spec.kind {
-            LoopKind::Slide { from, to } => (from, to, Easing::EASE_IN_OUT),
-            LoopKind::SlideEased { from, to, easing } => (from, to, easing),
-            _ => return None,
-        };
+        let (from, to, easing) = self.spec.kind.slide()?;
         let t = if reduced {
             if self.times.is_some() { easing.eval(1.0) } else { 0.5 }
         } else {

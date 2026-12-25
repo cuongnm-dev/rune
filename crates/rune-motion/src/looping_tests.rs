@@ -486,8 +486,6 @@ fn rotation_fps_paces_interval_normalizes_preserves_phase_and_keeps_default() {
     let paced_cycle = LoopSpec::cycle(c).fps(24.0);
     assert_eq!(LoopTrack::new(paced_cycle, 0.0).frame_interval(), Some(1.0 / 24.0));
     assert_eq!(LoopTrack::new(paced_cycle.fps(Cycle::DISPLAY_RATE), 0.0).frame_interval(), None);
-    let slide = LoopSpec::slide(1.0, [-1.0, 0.0], [2.0, 0.0]);
-    assert_eq!(slide.fps(24.0), slide);
     let fade = LoopSpec::opacity(1.0, 0.0, 0.2, 1.0);
     assert_eq!(fade.fps(24.0), fade);
 }
@@ -556,4 +554,22 @@ fn shadow_sequence_repeating_release_hold_fps_and_reduced_motion() {
     assert!(rel.shadow_pose(0.7, false).is_some());
     assert!(rel.shadow_pose(1.5, false).is_none());
     assert!(rel.shadow_pose(0.7, true).is_none());
+}
+#[test]
+fn slide_fps_paces_the_sweep_and_keeps_its_curve() {
+    let plain = LoopSpec::slide(2.0, [-1.0, 0.0], [3.0, 0.0]);
+    assert_eq!(LoopTrack::new(plain, 0.0).frame_interval(), None);
+    let paced = plain.easing(Easing::LINEAR).fps(30.0);
+    assert_eq!(paced, plain.fps(30.0).easing(Easing::LINEAR), "in either order");
+    let track = LoopTrack::new(paced, 0.0);
+    assert_eq!(track.frame_interval(), Some(1.0 / 30.0));
+    // It sweeps as the same slide without a rate does, at any instant it is sampled.
+    let free = LoopTrack::new(plain.easing(Easing::LINEAR), 0.0);
+    for at in [0.0, 0.37, 1.9, 2.4] {
+        assert_eq!(track.offset(at, false), free.offset(at, false));
+        assert_eq!(track.offset(at, true), free.offset(at, true));
+    }
+    assert_eq!(plain.fps(30.0).kind.slide(), plain.kind.slide(), "ease-in-out by default");
+    assert_eq!(paced.fps(Cycle::DISPLAY_RATE), plain.easing(Easing::LINEAR));
+    assert_eq!(plain.fps(Cycle::DISPLAY_RATE), plain);
 }

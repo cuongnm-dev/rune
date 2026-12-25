@@ -654,12 +654,11 @@ impl RuntimeCore {
             self.paint.seen[i] = visible;
 
             // A slide may sweep wholly outside its clip; judge visibility at its resting place.
-            let home = match n.looping.as_ref().map(|l| l.kind) {
-                Some(rune_motion::LoopKind::Slide { .. } | rune_motion::LoopKind::SlideEased { .. }) => {
-                    let o = self.scene.get(n.id, prop::OFFSET).unwrap_or(rune_motion::Vec2::ZERO);
-                    [r[0] - o.x * s, r[1] - o.y * s, r[2] - o.x * s, r[3] - o.y * s]
-                }
-                _ => r,
+            let home = if n.looping.as_ref().is_some_and(|l| l.kind.slide().is_some()) {
+                let o = self.scene.get(n.id, prop::OFFSET).unwrap_or(rune_motion::Vec2::ZERO);
+                [r[0] - o.x * s, r[1] - o.y * s, r[2] - o.x * s, r[3] - o.y * s]
+            } else {
+                r
             };
             // A loop at its brightest under one 8-bit step can't be seen: let it sleep.
             let loop_vis = match node_turn {

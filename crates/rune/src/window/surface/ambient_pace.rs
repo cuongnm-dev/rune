@@ -184,14 +184,13 @@ impl AmbientPace {
 
 /// When the frame after one drawn at `last` may draw under a cap of one every `period`: as many
 /// whole refreshes later as the cap asks, less the quarter refresh macOS's gate allows
-/// (`permits_paced`), so a cap at or just under the display's own rate holds nothing back.
+/// (`permits_paced`), so a cap at or just under the display's own rate draws every refresh. That
+/// one refresh is held to as well: DWM presents at the rate of the fastest display, so a window
+/// on a 60 Hz display beside a 100 Hz one would draw 100 frames a second and show 60.
 fn due(last: Instant, period: Duration, grid: Option<VSyncGrid>) -> Instant {
     let Some(grid) = grid else { return last + period };
     let refreshes = period.saturating_sub(grid.interval / 4).as_nanos().div_ceil(grid.interval.as_nanos().max(1));
-    match u32::try_from(refreshes).unwrap_or(u32::MAX) {
-        0 | 1 => last,
-        n => next_tick(last, grid) + grid.interval * (n - 1),
-    }
+    next_tick(last, grid) + grid.interval * u32::try_from(refreshes.max(1) - 1).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]

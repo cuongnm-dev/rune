@@ -690,7 +690,7 @@ impl<S: 'static> App<S> {
     ///
     /// Enforced on macOS `DisplayLink` windows and on Windows, where a frame waits for a whole
     /// number of the display's refreshes: `60.0` draws every second refresh at 100 Hz (50 fps)
-    /// and at 120 Hz, and changes nothing at 60 Hz. Linux, the web, overlays and headless runs
+    /// and at 120 Hz, and every refresh at 60 Hz. Linux, the web, overlays and headless runs
     /// ignore it.
     ///
     /// ```no_run

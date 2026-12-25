@@ -39,7 +39,7 @@ fn run(pace: &mut AmbientPace, start: Instant, hz: u32) -> Vec<f64> {
 #[test]
 fn a_cap_takes_whole_refreshes_and_stays_even() {
     let start = crate::time::now();
-    for (hz, fps, each) in [(100, 60, 20.0), (120, 60, 16.667), (144, 60, 20.833), (165, 60, 18.182), (240, 60, 16.667), (60, 30, 33.333)] {
+    for (hz, fps, each) in [(100, 60, 20.0), (120, 60, 16.667), (144, 60, 20.833), (165, 60, 18.182), (240, 60, 16.667), (60, 30, 33.333), (75, 60, 13.333)] {
         let gaps = run(&mut cap(fps), start, hz);
         assert!(gaps.len() > 20, "{hz} Hz capped at {fps}: {} frames", gaps.len());
         // The first frame came when it was asked for; the ones after it are on the grid.
@@ -48,12 +48,12 @@ fn a_cap_takes_whole_refreshes_and_stays_even() {
 }
 
 #[test]
-fn a_cap_at_the_displays_own_rate_holds_nothing() {
+fn a_cap_at_the_displays_own_rate_draws_each_refresh_once() {
+    // As on a 60 Hz display beside a faster one, whose rate DWM presents at.
     let start = crate::time::now();
-    for hz in [59, 60, 75] {
-        let mut pace = cap(60);
-        assert!(draws(&mut pace, start, grid(start, hz)));
-        assert!(pace.admits(start + 4 * MS, |_| grid(start, hz)), "{hz} Hz");
+    for hz in [59, 60] {
+        let gaps = run(&mut cap(60), start, hz);
+        for gap in &gaps { assert!((gap - 1000.0 / f64::from(hz)).abs() < 0.25, "{hz} Hz: {gap} ms"); }
     }
 }
 

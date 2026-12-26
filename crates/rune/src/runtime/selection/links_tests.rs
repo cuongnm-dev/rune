@@ -458,7 +458,8 @@ fn reference_link_decos(
                         y1 = (base + desc + 1.0 * s).round();
                     }
                 }
-                let rect = [x0 - pad, y0, w + 2.0 * pad, y1 - y0];
+                let lead = if layout.get(line).is_some_and(|l| l.text_range().start > a as usize) { 0.0 } else { pad };
+                let rect = [x0 - lead, y0, w + lead + pad, y1 - y0];
                 let ring = p.ring.map(|(c, rw)| (c, rw * s));
                 let contained = |d: &&PaintedDeco| {
                     d.radius > 0.0

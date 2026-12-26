@@ -28,6 +28,19 @@ pub fn line_end(line: &parley::Line<'_, Ink>) -> f32 {
     if end.is_finite() { end } else { 0.0 }
 }
 
+/// How wide the spaces at the end of `line` are, in layout device px: the ones it broke at.
+/// `hanging_advance` counts only those past the wrap width, so a space that still fits is not in it.
+#[doc(hidden)]
+pub fn trailing_space(line: &parley::Line<'_, Ink>) -> f32 {
+    let mut wide = 0.0;
+    for run in line.runs() {
+        for c in run.clusters() {
+            wide = if c.is_space_or_nbsp() { wide + c.advance() } else { 0.0 };
+        }
+    }
+    wide
+}
+
 /// [`underline_edges`] given a precomputed [`line_end`] for `line`.
 #[doc(hidden)]
 pub fn underline_edges_with_end(end: f32, origin_x: f32, a: f32, b: f32) -> (f32, f32) {

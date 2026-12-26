@@ -69,10 +69,12 @@ impl LinkFx {
                             y1 = (origin[1] + ry1 + 1.0 * s).round();
                         }
                     }
-                    // Flush where it runs on from the line above, as the span's own background is
+                    // Flush where it runs on from the line above or to the next, as the span's own background is
                     // (`TextSystem::decorations`), so the two stay one box.
                     let lead = if layout.get(line).is_some_and(|l| l.text_range().start > a as usize) { 0.0 } else { pad };
-                    let rect = [x0 - lead, y0, w + lead + pad, y1 - y0];
+                    let hang = layout.get(line).filter(|l| l.text_range().end < b as usize && !layout.is_rtl()).map(|l| crate::text::trailing_space(&l).min(w));
+                    let trail = hang.map_or(pad, |h| -h);
+                    let rect = [x0 - lead, y0, w + lead + trail, y1 - y0];
                     let ring = p.ring.map(|(c, rw)| (c, rw * s));
                     let byte = b.saturating_sub(1);
                     if total_bg > 1 {

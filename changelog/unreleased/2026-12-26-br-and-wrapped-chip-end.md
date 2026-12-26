@@ -1,0 +1,2 @@
+- **A `<br>` breaks the line when raw HTML is shown as text.** `Markdown::html_as_text(true)` drew the tag itself, also in a table's cell, where Markdown has no other way to break a line; every other tag stays as written.
+- **A background that wraps ends with the line's last word.** Inline code running on to a new line painted the space it broke at and its right padding, past the end of the words.

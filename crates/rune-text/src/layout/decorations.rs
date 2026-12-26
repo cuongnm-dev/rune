@@ -94,7 +94,7 @@ impl TextSystem {
         let mut last_bg: Option<(usize, f32)> = None;
         for line in layout.lines() {
             let mut line_end = None;
-            let line_start = line.text_range().start;
+            let lines_text = line.text_range();
             for (at, item) in line.items().enumerate() {
                 let PositionedLayoutItem::GlyphRun(gr) = item else { continue };
                 let ink = gr.style().brush.0 & !crate::raster::synthetic_bold::SYNTHETIC_BOLD;
@@ -121,8 +121,12 @@ impl TextSystem {
                     };
                     // A span running on from the line above starts at the text's edge, as CSS's
                     // `box-decoration-break: slice` does; padded, it hung out of the column.
-                    let lead = if at == 0 && line_start > s.start as usize { 0.0 } else { pad };
-                    let (l, r) = ((x0 - lead).round(), (x0 + w + pad).round());
+                    let lead = if at == 0 && lines_text.start > s.start as usize { 0.0 } else { pad };
+                    // One that runs on to the next line ends with its last word there, without the
+                    // space it broke at.
+                    let runs_on = lines_text.end < s.end as usize && gr.run().text_range().end >= lines_text.end && !gr.run().is_rtl();
+                    let right = if runs_on { x0 + w - super::underline::trailing_space(&line).min(w) } else { x0 + w + pad };
+                    let (l, r) = ((x0 - lead).round(), right.round());
                     let rect = [l, top, r - l, bot - top];
                     // Touching runs with the same background, ring and baseline on one line (a span
                     // split by style, or inline code and its padding spaces in the body font) share

@@ -988,6 +988,14 @@ fn a_background_that_wraps_starts_at_the_texts_edge() {
     assert!(out[0].rect[0] > origin[0], "the first follows the words before it");
     assert!(out[1..].iter().all(|d| d.rect[0] == origin[0]), "{:?}", out.iter().map(|d| d.rect).collect::<Vec<_>>());
 
+    // Each line but the last ends with its last word, without the space it broke at.
+    for (line, d) in layout.lines().zip(&out).take(out.len() - 1) {
+        let space = crate::layout::underline::trailing_space(&line);
+        assert!(space > 0.0);
+        let words = crate::layout::underline::line_end(&line) - space;
+        assert_eq!(d.rect[0] + d.rect[2], (origin[0] + words).round());
+    }
+
     // A span that opens its line keeps its padding.
     let whole = [Span { mono: true, ..Span::new(0, 3) }.bg(Color::BLACK, pad)];
     let layout = ts.layout_rich(text, &whole, TextStyle::new(14.0, 400.0), scale, None);

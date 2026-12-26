@@ -244,6 +244,8 @@ pub use layout::tabular::TabularGlyphs;
 #[doc(hidden)]
 pub use layout::underline::line_end;
 #[doc(hidden)]
+pub use layout::underline::trailing_space;
+#[doc(hidden)]
 pub use layout::underline::underline_edges;
 #[doc(hidden)]
 pub use layout::underline::underline_edges_with_end;

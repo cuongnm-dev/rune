@@ -51,6 +51,12 @@ pub(super) fn push_plain_inline_text(b: &mut Builder, t: &str, range: Range<usiz
     inl.3.push(range, start..inl.1.text.len());
 }
 
+/// Whether an inline tag is `<br>`, `<br/>` or `<br />`: the one tag that says how the words are
+/// laid out rather than what they are, and the only way to break a line inside a table's cell.
+pub(super) fn is_line_break(tag: &str) -> bool {
+    tag.strip_prefix('<').and_then(|t| t.strip_suffix('>')).is_some_and(|t| t.trim_end_matches('/').trim_end().eq_ignore_ascii_case("br"))
+}
+
 /// Appends `Event::InlineHtml` as inline text, turning internal line breaks into `' '` or `'\n'`
 /// according to `hard_breaks` (matching `Event::SoftBreak`).
 pub(super) fn push_inline_html(b: &mut Builder, t: &str, range: Range<usize>, hard_breaks: bool) {

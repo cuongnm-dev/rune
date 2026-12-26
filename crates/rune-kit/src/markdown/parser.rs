@@ -15,7 +15,7 @@ use builder::{
 };
 use map::{code_span_content_range, map_code_span};
 use table::pending_table;
-use text::{push_html_text, push_inline_html, push_plain_inline_text, should_break_before_code};
+use text::{is_line_break, push_html_text, push_inline_html, push_plain_inline_text, should_break_before_code};
 
 pub(super) use builder::{build_deep_tail, line_indent_cols};
 pub(super) use map::{BlockMap, SpanMap};
@@ -460,7 +460,12 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
                     Some(0) => (range, &*t),
                     Some(cut) => (range.start + cut..range.end, &t[cut..]),
                 };
-                if b.code.is_none() {
+                if b.code.is_none() && is_line_break(t) {
+                    let inl = b.inline();
+                    let start = inl.1.text.len();
+                    inl.1.text.push('\n');
+                    inl.3.push(range, start..inl.1.text.len());
+                } else if b.code.is_none() {
                     push_inline_html(&mut b, t, range, dialect.hard_breaks);
                 }
             }

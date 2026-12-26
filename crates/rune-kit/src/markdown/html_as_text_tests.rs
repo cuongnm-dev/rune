@@ -90,6 +90,13 @@ fn default_drops_raw_html_and_opt_in_draws_inline_html_with_styles() {
     assert_eq!(t.head[0].text, "<col>");
     assert_eq!(t.rows[0][1].text, "<parcel_id>");
 
+    // A `<br>` breaks the line, in a cell as in a paragraph; any other tag stays as written.
+    for br in ["<br>", "<BR/>", "<br />"] {
+        let bs = blocks(&format!("| a |\n|---|\n| one{br}two |\n\nx{br}y <brand>"), true);
+        let [Block::Table(t), Block::Para(p)] = bs.as_slice() else { panic!("{bs:?}") };
+        assert_eq!((t.rows[0][0].text.as_str(), p.text.as_str()), ("one\ntwo", "x\ny <brand>"));
+    }
+
     // Streaming pending table header preserves inline HTML in cells.
     let pending = parse_doc_with("| <col> | <val> |", Dialect { html_as_text: true, ..Dialect::default() }).0;
     let [Block::Table(pt)] = pending.as_slice() else { panic!("{pending:?}") };

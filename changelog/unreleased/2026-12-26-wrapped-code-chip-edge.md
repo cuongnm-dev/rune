@@ -1,0 +1,1 @@
+- **A background that wraps starts at the text's edge.** Inline code (or any `Span::bg`) running on to a new line drew its left padding outside the text column; the continued line now starts flush with the words, as CSS's `box-decoration-break: slice` does.

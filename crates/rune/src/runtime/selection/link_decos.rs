@@ -69,7 +69,10 @@ impl LinkFx {
                             y1 = (origin[1] + ry1 + 1.0 * s).round();
                         }
                     }
-                    let rect = [x0 - pad, y0, w + 2.0 * pad, y1 - y0];
+                    // Flush where it runs on from the line above, as the span's own background is
+                    // (`TextSystem::decorations`), so the two stay one box.
+                    let lead = if layout.get(line).is_some_and(|l| l.text_range().start > a as usize) { 0.0 } else { pad };
+                    let rect = [x0 - lead, y0, w + lead + pad, y1 - y0];
                     let ring = p.ring.map(|(c, rw)| (c, rw * s));
                     let byte = b.saturating_sub(1);
                     if total_bg > 1 {

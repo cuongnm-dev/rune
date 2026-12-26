@@ -973,3 +973,25 @@ fn strike_and_highlight_match_reference_for_unsorted_overlaps_bidi_and_paragraph
     }
     assert_eq!(deco_snapshot(&got_multi), deco_snapshot(&exp_multi), "multi-paragraph cached highlights must match single-highlight output");
 }
+
+#[test]
+fn a_background_that_wraps_starts_at_the_texts_edge() {
+    let mut ts = TextSystem::default();
+    let (scale, pad, origin) = (2.0, 3.5, [10.0, 0.0]);
+    let text = "see alpha beta gamma";
+    let spans = [Span { mono: true, ..Span::new(4, text.len()) }.bg(Color::BLACK, pad)];
+    let layout = ts.layout_rich(text, &spans, TextStyle::new(14.0, 400.0), scale, Some(90.0 * scale));
+    assert!(layout.len() > 1, "the code wraps");
+    let mut out = Vec::new();
+    ts.decorations(&layout, &spans, scale, origin, &mut out);
+    assert_eq!(out.len(), layout.len(), "one rect a line");
+    assert!(out[0].rect[0] > origin[0], "the first follows the words before it");
+    assert!(out[1..].iter().all(|d| d.rect[0] == origin[0]), "{:?}", out.iter().map(|d| d.rect).collect::<Vec<_>>());
+
+    // A span that opens its line keeps its padding.
+    let whole = [Span { mono: true, ..Span::new(0, 3) }.bg(Color::BLACK, pad)];
+    let layout = ts.layout_rich(text, &whole, TextStyle::new(14.0, 400.0), scale, None);
+    out.clear();
+    ts.decorations(&layout, &whole, scale, origin, &mut out);
+    assert_eq!(out[0].rect[0], origin[0] - pad * scale);
+}

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use super::layered::LNode;
+use super::layered::{Chain, LNode};
 use super::steady::Memo;
 
 /// Orders `nodes` within their `ranks` layers, keeping subgraphs contiguous and minimising edge
@@ -91,6 +91,35 @@ fn hold_order(layers: &mut [Vec<usize>], m: &Memo, n: usize, chains: &[&[usize]]
         }
         let keys: Vec<f32> = (0..layer.len()).map(|i| i as f32).collect();
         *layer = grouped_order(layer, &keys, chains);
+    }
+}
+
+/// Keeps a long edge that passes a subgraph on one side of it, the one it is on for most ranks,
+/// so it never crosses the frame to change sides.
+pub(super) fn hold_sides(layers: &mut [Vec<usize>], nodes: &[LNode], lines: &[Chain], chains: &[&[usize]], parents: &[Option<usize>]) {
+    for (c, parent) in parents.iter().enumerate() {
+        // The places the subgraph takes on a layer.
+        let taken = |layer: &[usize]| {
+            let inside = |v: &usize| chains[*v].contains(&c);
+            layer.iter().position(inside).zip(layer.iter().rposition(inside))
+        };
+        let mut span: Vec<Option<(usize, usize)>> = layers.iter().map(|l| taken(l)).collect();
+        for line in lines {
+            let passing: Vec<(usize, bool)> = line.nodes[1..line.nodes.len() - 1]
+                .iter()
+                .filter(|&&v| chains[v].last() == parent.as_ref())
+                .filter_map(|&v| Some((v, layers[nodes[v].rank].iter().position(|&u| u == v)? < span[nodes[v].rank]?.0)))
+                .collect();
+            let left = 2 * passing.iter().filter(|p| p.1).count() >= passing.len();
+            for &(v, _) in passing.iter().filter(|p| p.1 != left) {
+                let layer = &mut layers[nodes[v].rank];
+                layer.retain(|&u| u != v);
+                if let Some((first, last)) = taken(layer) {
+                    layer.insert(if left { first } else { last + 1 }, v);
+                }
+                span[nodes[v].rank] = taken(layer);
+            }
+        }
     }
 }
 

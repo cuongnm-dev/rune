@@ -257,7 +257,7 @@ fn fill(e: &Element) -> Color {
     if e.external { oklch(l, 0.0, 0.0) } else { oklch(l, 0.11 - (l - 0.36) * 0.12, 252.0) }
 }
 
-const SPACING: Spacing = Spacing { node: 44.0, rank: 64.0, cluster: 20.0 };
+const SPACING: Spacing = Spacing { node: 44.0, rank: 64.0, cluster: 20.0, turn: 17.0 };
 
 pub(crate) fn draw(d: &C4, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
     let note = small(paint);

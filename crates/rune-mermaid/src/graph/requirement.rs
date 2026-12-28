@@ -158,7 +158,7 @@ fn title_case(s: &str) -> String {
     c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c.flat_map(char::to_lowercase)).collect())
 }
 
-const SPACING: Spacing = Spacing { node: 40.0, rank: 56.0, cluster: 16.0 };
+const SPACING: Spacing = Spacing { node: 40.0, rank: 56.0, cluster: 16.0, turn: 20.0 };
 
 pub(crate) fn draw(d: &Requirements, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
     let nodes: Vec<DrawNode> =

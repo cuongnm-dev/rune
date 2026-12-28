@@ -540,37 +540,6 @@ pub(crate) fn diamond_head(tip: [f32; 2], dir: [f32; 2], len: f32, width: f32) -
     vec![tip, [mid[0] + n[0], mid[1] + n[1]], tail, [mid[0] - n[0], mid[1] - n[1]]]
 }
 
-/// A smooth curve through `pts` (Catmull-Rom, as flattened cubics).
-pub(crate) fn smooth(pts: &[[f32; 2]]) -> Vec<[f32; 2]> {
-    if pts.len() < 3 {
-        return pts.to_vec();
-    }
-    let n = pts.len();
-    let tangent = |i: usize| {
-        let (a, b) = if i == 0 {
-            (pts[0], pts[1])
-        } else if i == n - 1 {
-            (pts[n - 2], pts[n - 1])
-        } else {
-            (pts[i - 1], pts[i + 1])
-        };
-        let k = if i == 0 || i == n - 1 { 1.0 } else { 0.5 };
-        [(b[0] - a[0]) * k, (b[1] - a[1]) * k]
-    };
-    let mut out = vec![pts[0]];
-    for i in 0..n - 1 {
-        let (a, b) = (pts[i], pts[i + 1]);
-        let (ta, tb) = (tangent(i), tangent(i + 1));
-        let c1 = [a[0] + ta[0] / 3.0, a[1] + ta[1] / 3.0];
-        let c2 = [b[0] - tb[0] / 3.0, b[1] - tb[1] / 3.0];
-        let steps = ((dist(a, c1) + dist(c1, c2) + dist(c2, b)) / 4.0).ceil().clamp(2.0, 48.0) as usize;
-        for s in 1..=steps {
-            out.push(bezier(a, c1, c2, b, s as f32 / steps as f32));
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::{bezier, contains_polygon};

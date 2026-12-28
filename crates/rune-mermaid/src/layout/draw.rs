@@ -79,7 +79,7 @@ const TURN_BELOW: f32 = 0.78;
 
 /// The least room around a subgraph's title, at its sides and above it. The title sits at the
 /// top left of its box.
-const TITLE_INSET: [f32; 2] = [12.0, 7.0];
+const TITLE_INSET: [f32; 2] = [14.0, 9.0];
 /// Subgraph titles wider than this wrap; shorter ones keep one line and widen their box.
 const TITLE_WRAP: f32 = 420.0;
 
@@ -231,14 +231,22 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
     let across = matches!(dir, Dir::Right | Dir::Left);
     let ax = |s: [f32; 2]| if across { [s[1], s[0]] } else { s };
     let flip = matches!(dir, Dir::Up | Dir::Left);
+    // A loop hangs off the side past which nothing else on its rank stands.
+    let aside = (0..nodes.len()).map(|v| {
+        let own = edges.iter().zip(labels).filter(|(e, _)| e.from == v && e.to == v);
+        own.map(|(_, l)| connector::LOOP + l.as_ref().map_or(0.0, |m| ax(label_box(m))[0])).fold(0.0, f32::max)
+    });
     let graph = Graph {
         sizes: nodes.iter().map(|n| ax(n.size())).collect(),
+        reach: nodes.iter().map(|n| reach(n.shape(), n.size(), across)).collect(),
+        aside: aside.collect(),
         edges: edges
             .iter()
             .zip(labels)
             .map(|(e, l)| {
                 let (from, to) = if flip { (e.to, e.from) } else { (e.from, e.to) };
-                GEdge { from, to, label: l.as_ref().map(|m| ax(label_box(m))), minlen: e.minlen }
+                let [a, b] = e.on_cluster;
+                GEdge { from, to, label: l.as_ref().map(|m| ax(label_box(m))), minlen: e.minlen, stop: if flip { [b, a] } else { [a, b] } }
             })
             .collect(),
         node_cluster: nodes.iter().map(DrawNode::cluster).collect(),
@@ -257,7 +265,6 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
             })
             .collect(),
         ids: ids.to_vec(),
-        across,
     };
     let placed = layout(&graph, spacing)?;
     let pt = |p: [f32; 2]| if across { [p[1], p[0]] } else { p };
@@ -287,7 +294,7 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
         }
         let (p0, p1) = (pt([b[0], b[1]]), pt([b[2], b[3]]));
         c.part(Some(Part::Index(Kind::Frame, i)));
-        c.shape(rounded_rect(p0[0], p0[1], p1[0], p1[1], 6.0), paint.cluster_fill, cluster_border, 1.0);
+        c.shape(rounded_rect(p0[0], p0[1], p1[0], p1[1], 12.0), paint.cluster_fill, cluster_border, 1.0);
         // Titles sit at the top left, as a panel's header does, or past the edges through it.
         let band = p0[1] + TITLE_INSET[1] + titles[i].size[1] / 2.0;
         let at = [title_x(p0[0], p1[0], titles[i].size[0], &crossings(&paths, band, p0[0], p1[0])), p0[1] + TITLE_INSET[1]];
@@ -299,14 +306,7 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
 
     let centers: Vec<[f32; 2]> = placed.centers.iter().map(|&p| pt(p)).collect();
     let sizes: Vec<[f32; 2]> = nodes.iter().map(DrawNode::size).collect();
-    let ends = edges.iter().map(|e| (e.from, e.to)).collect();
-    let boxes = labels.iter().map(|l| l.as_ref().map(|m| ax(label_box(m)))).collect();
-    let on_cluster: Vec<[Option<usize>; 2]> = edges.iter().map(|e| e.on_cluster).collect();
-    let ctx = Ctx::new(&placed, &sizes, nodes.iter().map(DrawNode::shape).collect(), boxes, across, ends)
-        .titles(title_boxes.iter().copied())
-        .cluster_ends(&on_cluster)
-        .homes(nodes.iter().map(|n| chain_of(n.cluster())), &(0..clusters.len()).map(|c| chain_of(Some(c))).collect::<Vec<_>>())
-        .fanned(flip);
+    let ctx = Ctx { placed: &placed, sizes, shapes: nodes.iter().map(DrawNode::shape).collect(), across };
     // A label pill takes the colour of the innermost subgraph holding both its ends.
     let backs: Vec<Color> = edges
         .iter()
@@ -325,6 +325,20 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
     }
     c.part(None);
     Some(c)
+}
+
+/// How far from the middle of the side edges come in at one may meet a node: nearly to its corners
+/// where that side is flat, and short of the round or slanted ends of the others.
+fn reach(shape: NodeShape, size: [f32; 2], across: bool) -> f32 {
+    let half = size[usize::from(across)] / 2.0;
+    match shape {
+        NodeShape::Cylinder | NodeShape::LinedCylinder if !across => half - 10.0,
+        NodeShape::Stadium if !across => (half - size[1] / 2.0 - 2.0).max(half * 0.4),
+        NodeShape::Hexagon if !across => (half - size[1] / 4.0 - 6.0).max(half * 0.4),
+        NodeShape::Diamond | NodeShape::Hexagon => half * 0.6,
+        s if s.flat() => (half - 8.0).max(half * 0.5),
+        _ => half * 0.45,
+    }
 }
 
 /// Where edges' layout paths cross the line `y` between `x0` and `x1`, left to right.
@@ -376,7 +390,7 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
         DrawNode::ClassBox { stereo, name, fields, methods, size, style, .. } => {
             let (fill, border, text_color) = style.resolve(paint);
             let (x0, y0, x1, y1) = (ctr[0] - size[0] / 2.0, ctr[1] - size[1] / 2.0, ctr[0] + size[0] / 2.0, ctr[1] + size[1] / 2.0);
-            c.shape(rounded_rect(x0, y0, x1, y1, 4.0), fill, border, 1.0);
+            c.shape(rounded_rect(x0, y0, x1, y1, 8.0), fill, border, 1.0);
             let (head_font, mem_font, stereo_font) = class_fonts(paint);
             let mut y = y0 + 8.0;
             if let Some(st) = stereo {
@@ -420,7 +434,7 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
             let head_font = bold(paint.font);
             let row_font = small(paint);
             let head_h = name.size[1] + ENTITY_PAD[1] * 2.0;
-            c.shape(rounded_rect(x0, y0, x1, y1, 4.0), fill, border, 1.0);
+            c.shape(rounded_rect(x0, y0, x1, y1, 8.0), fill, border, 1.0);
             c.label(name, [ctr[0], y0 + head_h / 2.0], head_font, text_color, Align::Center);
             let mut y = y0 + head_h;
             let stripe = text_color.alpha(0.035);

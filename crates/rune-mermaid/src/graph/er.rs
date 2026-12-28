@@ -347,7 +347,7 @@ fn generics(s: &str) -> String {
         .collect()
 }
 
-const SPACING: Spacing = Spacing { node: 40.0, rank: 52.0, cluster: 16.0 };
+const SPACING: Spacing = Spacing { node: 40.0, rank: 52.0, cluster: 16.0, turn: 30.0 };
 
 pub(crate) fn draw(d: &ErDiagram, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
     let head_font = bold(paint.font);

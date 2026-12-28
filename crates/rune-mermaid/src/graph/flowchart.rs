@@ -687,7 +687,7 @@ pub(crate) fn link(c: &mut Cur) -> Option<Link> {
     Some(Link { id, line, start, end, minlen, label })
 }
 
-const SPACING: Spacing = Spacing { node: 36.0, rank: 44.0, cluster: 14.0 };
+const SPACING: Spacing = Spacing { node: 36.0, rank: 44.0, cluster: 16.0, turn: 17.0 };
 
 pub(crate) fn draw(f: &Flowchart, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
     draw_canvas(f, paint, hover)?.finish_fit(paint)

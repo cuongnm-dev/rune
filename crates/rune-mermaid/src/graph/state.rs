@@ -539,7 +539,7 @@ fn valid_state_id(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
-const SPACING: Spacing = Spacing { node: 34.0, rank: 42.0, cluster: 14.0 };
+const SPACING: Spacing = Spacing { node: 34.0, rank: 42.0, cluster: 16.0, turn: 17.0 };
 
 pub(crate) fn draw(d: &StateDiagram, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
     let nodes: Vec<DrawNode> = d

@@ -1,13 +1,11 @@
 use super::*;
-use crate::canvas::Op;
+use crate::canvas::{Op, contains_polygon};
 use crate::{DiagramStyle, scene};
 
-fn cubic(a: [f32; 2], b: [f32; 2]) -> Vec<[f32; 2]> {
-    curve_with_slopes(&[a, b], &[0.0, 0.0])
-}
-
-fn curve(anchors: &[[f32; 2]]) -> Vec<[f32; 2]> {
-    curve_with_slopes(anchors, &anchor_slopes(anchors))
+fn seg_dist(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-6);
+    dist(p, lerp(a, b, t.clamp(0.0, 1.0)))
 }
 
 /// The largest turn between consecutive segments of `pts`, in degrees.
@@ -25,14 +23,22 @@ fn sharpest_turn(pts: &[[f32; 2]]) -> f32 {
 }
 
 #[test]
-fn curves_leave_and_arrive_along_the_rank_axis() {
-    let pts = curve(&[[0.0, 0.0], [40.0, 100.0], [40.0, 200.0]]);
-    assert_eq!(pts.first(), Some(&[0.0, 0.0]));
-    assert_eq!(pts.last(), Some(&[40.0, 200.0]));
-    let (a, b) = (pts[0], pts[1]);
-    assert!((b[0] - a[0]).abs() < (b[1] - a[1]).abs() * 0.05, "leaves straight down: {a:?} → {b:?}");
-    assert!(sharpest_turn(&pts) < 6.0, "no kink where the segments meet: {}", sharpest_turn(&pts));
-    assert_eq!(cubic([5.0, 0.0], [5.0, 90.0]).len(), 2, "an aligned pair is one straight segment");
+fn corners_are_rounded_and_crossings_hopped() {
+    let elbow = [[0.0, 0.0], [0.0, 50.0], [80.0, 50.0]];
+    let plain = rounded(&elbow, |_, _| Vec::new());
+    assert_eq!((plain[0], plain[plain.len() - 1]), (elbow[0], elbow[2]));
+    assert!(sharpest_turn(&plain) < 12.0 && !plain.contains(&elbow[1]), "{plain:?}");
+    let other = [[40.0, 0.0], [40.0, 90.0]];
+    let hopped = rounded(&elbow, |a, b| crossed(a, b, [other.as_slice()].into_iter()));
+    let top = hopped.iter().filter(|p| p[0] > 20.0).map(|p| p[1]).fold(f32::MAX, f32::min);
+    assert!((top - (50.0 - HOP)).abs() < 0.01, "over the crossed edge: {hopped:?}");
+}
+
+#[test]
+fn a_crossing_too_near_a_corner_is_not_hopped() {
+    let elbow = [[0.0, 0.0], [0.0, 50.0], [80.0, 50.0]];
+    let near = rounded(&elbow, |a, _| if a == elbow[1] { vec![5.0] } else { Vec::new() });
+    assert_eq!(near, rounded(&elbow, |_, _| Vec::new()));
 }
 
 #[test]
@@ -82,7 +88,7 @@ fn long_edges_stay_clear_of_the_nodes_they_pass() {
     for w in lines[2..4].iter().flat_map(|l| l.windows(2)) {
         for k in 0..=8 {
             let p = crate::canvas::lerp(w[0], w[1], k as f32 / 8.0);
-            assert!(!inside(d, p) && !inside(e, p), "the long \"no\" edge crosses a node at {p:?}");
+            assert!(!contains_polygon(d, p) && !contains_polygon(e, p), "the long \"no\" edge crosses a node at {p:?}");
         }
     }
 }
@@ -148,21 +154,6 @@ fn lr_single_incoming_arrows_center_vertically_on_target_nodes() {
 }
 
 #[test]
-fn multi_bend_curve_flows_through_monotonic_bends_without_flat_shelves() {
-    // Monotonic descent p0 -> p1 -> p2, then monotonic ascent p2 -> p3 -> p4: interior pass-through
-    // bends (p1, p3) keep non-zero Hermite slope instead of flattening into horizontal shelves.
-    let anchors = [[0.0, 0.0], [20.0, 40.0], [50.0, 100.0], [25.0, 160.0], [0.0, 200.0]];
-    let slopes = anchor_slopes(&anchors);
-    assert_eq!(slopes[0], 0.0, "leaves square along rank axis");
-    assert_eq!(slopes[4], 0.0, "arrives square along rank axis");
-    assert_eq!(slopes[2], 0.0, "local extremum flattens cleanly");
-    assert!(slopes[1] > 0.3, "descending bend keeps forward slope: {}", slopes[1]);
-    assert!(slopes[3] < -0.3, "ascending bend keeps return slope: {}", slopes[3]);
-    let pts = curve(&anchors);
-    assert!(sharpest_turn(&pts) < 12.0, "smooth without kinks: {}", sharpest_turn(&pts));
-}
-
-#[test]
 fn bypass_edges_glide_along_one_level_lane_without_wobble() {
     let paint = DiagramStyle { max_width: 1600.0, ..DiagramStyle::neutral(true) };
     for (dir, across) in [("LR", true), ("RL", true), ("TD", false), ("BT", false)] {
@@ -172,7 +163,7 @@ fn bypass_edges_glide_along_one_level_lane_without_wobble() {
         // Edge 4 (`A --> D`) bypasses `Right` via one level lane: its cross-axis coordinate
         // moves monotonically out to the bypass lane, holds level, and moves monotonically back.
         let bypass = &c.traces[4].line;
-        assert!(sharpest_turn(bypass) < 10.0, "{dir}: bypass turns {}° at once", sharpest_turn(bypass));
+        assert!(sharpest_turn(bypass) < 12.0, "{dir}: bypass turns {}° at once", sharpest_turn(bypass));
         let cross = usize::from(across);
         let max_c = bypass.iter().map(|p| p[cross]).fold(f32::MIN, f32::max);
         let flat_span = bypass
@@ -199,7 +190,7 @@ fn bypass_edges_glide_along_one_level_lane_without_wobble() {
         let Some(crate::Parsed { diagram: crate::Diagram::Flowchart(sf), .. }) = crate::parse(&sub) else { panic!() };
         let sc = crate::graph::flowchart::draw_canvas(&sf, &paint, Some((crate::Hover::Edges, paint.text))).expect("draws");
         for t in &sc.traces {
-            assert!(sharpest_turn(&t.line) < 9.0, "{dir}: subgraph edge {:?} turns {}°", t.ends, sharpest_turn(&t.line));
+            assert!(sharpest_turn(&t.line) < 12.0, "{dir}: subgraph edge {:?} turns {}°", t.ends, sharpest_turn(&t.line));
         }
     }
 }

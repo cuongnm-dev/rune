@@ -3,14 +3,15 @@ use super::*;
 fn graph(n: usize, edges: &[(usize, usize)]) -> Graph {
     Graph {
         sizes: vec![[60.0, 30.0]; n],
-        edges: edges.iter().map(|&(from, to)| GEdge { from, to, label: None, minlen: 1 }).collect(),
+        reach: vec![24.0; n],
+        aside: vec![0.0; n],
+        edges: edges.iter().map(|&(from, to)| GEdge { from, to, label: None, minlen: 1, stop: [None; 2] }).collect(),
         node_cluster: vec![None; n],
         clusters: Vec::new(),
         ids: Vec::new(),
-        across: false,
     }
 }
-const SP: Spacing = Spacing { node: 30.0, rank: 40.0, cluster: 10.0 };
+const SP: Spacing = Spacing { node: 30.0, rank: 40.0, cluster: 10.0, turn: 17.0 };
 
 #[test]
 fn a_chain_goes_down_in_a_straight_line() {
@@ -34,9 +35,34 @@ fn cycles_and_self_loops_lay_out() {
     let p = layout(&graph(3, &[(0, 1), (1, 2), (2, 0), (1, 1)]), &SP).unwrap();
     assert_eq!(p.paths.len(), 4);
     let back = &p.paths[2];
-    assert_eq!(back.first(), Some(&p.centers[2]), "a reversed edge still runs from its source");
-    assert_eq!(back.last(), Some(&p.centers[0]));
+    assert_eq!(back[0][1], p.centers[2][1] - 15.0, "a reversed edge still runs from its source");
+    assert_eq!(back[back.len() - 1][1], p.centers[0][1] + 15.0);
     assert!(p.centers.iter().all(|c| c[0].is_finite() && c[1].is_finite()));
+}
+
+/// Every stretch of an edge runs along one axis, and an edge a port can line up with has no corner.
+#[test]
+fn edges_turn_only_at_right_angles() {
+    let p = layout(&graph(6, &[(0, 1), (0, 2), (0, 3), (1, 4), (3, 4), (0, 4), (4, 5), (5, 0)]), &SP).unwrap();
+    for path in &p.paths {
+        assert!(path.windows(2).all(|w| (w[0][0] - w[1][0]).abs() < 0.01 || (w[0][1] - w[1][1]).abs() < 0.01), "{path:?}");
+    }
+    assert_eq!(p.paths[6].len(), 2, "a lone edge runs straight: {:?}", p.paths[6]);
+}
+
+/// An outer group entered from another keeps to ranks of its own: its frame holds its members
+/// and no more, however late the edges reach them.
+#[test]
+fn a_subgraph_is_no_taller_than_its_own_ranks() {
+    let mut g = graph(6, &[(0, 1), (1, 2), (2, 3), (3, 4), (3, 5)]);
+    let free = GCluster { parent: None, lead: [0.0, 16.0], min_span: [0.0, 0.0] };
+    g.clusters = vec![free];
+    g.node_cluster[0] = Some(0);
+    g.node_cluster[4] = Some(0);
+    g.node_cluster[5] = Some(0);
+    let p = layout(&g, &SP).unwrap();
+    let b = p.clusters[0];
+    assert!(b[3] - b[1] < 100.0, "one rank of members: {b:?}");
 }
 
 #[test]
@@ -83,13 +109,6 @@ fn interleaved_subgraphs_keep_one_order_and_never_overlap() {
 }
 
 #[test]
-fn isotonic_keeps_separation_and_hits_free_targets() {
-    assert_eq!(isotonic(&[0.0, 100.0], &[1.0, 1.0], &[10.0]), vec![0.0, 100.0]);
-    let x = isotonic(&[50.0, 50.0], &[1.0, 1.0], &[20.0]);
-    assert_eq!(x, vec![40.0, 60.0]);
-}
-
-#[test]
 fn clusters_stay_contiguous_and_contain_their_members() {
     let mut g = graph(4, &[(0, 1), (0, 2), (0, 3)]);
     g.clusters.push(GCluster { parent: None, lead: [0.0, 16.0], min_span: [0.0, 0.0] });
@@ -111,7 +130,7 @@ fn fenwick_crossings_matches_pairwise_on_dense_layer_with_parallel_edges() {
     // including duplicate/parallel edges and shared endpoints.
     let mut nodes: Vec<LNode> = (0..20)
         .map(|i| LNode {
-            kind: Kind::Real(i),
+            kind: Kind::Real,
             rank: usize::from(i >= 10),
             size: [10.0, 10.0],
             cluster: None,

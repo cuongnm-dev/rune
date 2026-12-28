@@ -1,4 +1,4 @@
-use super::canvas::{Canvas, Op, dist, smooth};
+use super::canvas::{Canvas, Op, dist};
 use super::*;
 
 #[test]
@@ -63,15 +63,6 @@ fn dashes_cover_the_line_in_on_off_runs() {
     let corner = dashes[2];
     assert_eq!(corner.len(), 3, "a dash turns the corner: {corner:?}");
     assert!(dist(corner[0], [8.0, 0.0]) < 1e-4 && dist(corner[1], [10.0, 0.0]) < 1e-4 && dist(corner[2], [10.0, 1.0]) < 1e-4);
-}
-
-#[test]
-fn smooth_passes_through_its_points() {
-    let pts = [[0.0, 0.0], [20.0, 40.0], [0.0, 80.0]];
-    let curve = smooth(&pts);
-    assert_eq!(curve.first(), Some(&pts[0]));
-    assert_eq!(curve.last(), Some(&pts[2]));
-    assert!(curve.iter().any(|p| dist(*p, pts[1]) < 0.01));
 }
 
 fn hostile(src: &str, draws: bool) {

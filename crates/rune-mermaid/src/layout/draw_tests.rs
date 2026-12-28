@@ -76,7 +76,7 @@ fn subgraph_titles_keep_a_band_of_their_own() {
                 let what = format!("{t:?} {dir} at width {width}: {r:?}");
                 assert!(!l.wrap, "one line: {what}");
                 let b = boxes.iter().filter(|b| b[0] <= r[0] && b[2] >= r[2] && b[1] <= r[1] && b[3] >= r[3]).min_by(|a, b| (a[2] - a[0]).total_cmp(&(b[2] - b[0]))).unwrap_or_else(|| panic!("in a box: {what}"));
-                assert!(r[0] >= b[0] + 11.5 && r[1] <= b[1] + 8.0, "at the top left of {b:?}: {what}");
+                assert!(r[0] >= b[0] + 13.5 && r[1] <= b[1] + 9.5, "at the top left of {b:?}: {what}");
                 let band = [b[0], b[1], b[2], r[3]];
                 for n in c.labels.iter().filter(|n| !titles.contains(&n.text.as_str())) {
                     let o = rect(n);
@@ -185,7 +185,7 @@ fn title_gap(dir: &str) -> f32 {
 fn a_subgraph_title_keeps_the_same_gap_above_its_nodes_either_way() {
     let (down, right) = (title_gap("TD"), title_gap("LR"));
     assert!((down - right).abs() < 0.5, "TD {down} vs LR {right}");
-    assert!((down - 14.0).abs() < 0.5, "the gap {down} is the flowchart's subgraph padding");
+    assert!((down - 16.0).abs() < 0.5, "the gap {down} is the flowchart's subgraph padding");
 }
 
 #[test]

@@ -85,7 +85,7 @@ impl Canvas {
             })
             .collect();
         if let Some((_, g, back)) = label {
-            let pill = rounded_rect(g[0], g[1], g[2], g[3], 4.0);
+            let pill = rounded_rect(g[0], g[1], g[2], g[3], 6.0);
             ops.push(Op::Fill(pill.clone(), back));
             ops.push(Op::Fill(pill.clone(), Color { a: lit.a * 0.14, ..lit }));
             ops.push(Op::Stroke { points: pill, closed: true, width: 1.0, cap: LineCap::Round, color: lit });

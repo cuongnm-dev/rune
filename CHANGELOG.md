@@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that 
 
 ## dev
 
+- **rune-mermaid: layered diagrams (flowchart, state, class, ER, requirement, C4) lay out by subgraph and draw right-angled edges.** Each subgraph is ranked as a unit, so its frame holds its own ranks and no longer stretches past others; places along the ranks come from network simplex (Gansner et al., as Graphviz `dot`) instead of averaging, so most edges run dead straight; the rest turn on tracks between ranks with rounded corners, and hop over the edges they cross as Mermaid 12's `lineHops` do. A self-loop and its label get room of their own. Nodes have more padding and rounder corners, and lines are thinner. Every such diagram moves: expect new goldens and sizes.
+
 - **Markdown: a diagram or formula that couldn't draw says why in sentences** (`What went wrong · line n. The way out.`); its stable code moved from the head of the line to its tooltip.
 
 - **Markdown: a code link (`Markdown::code_link`) keeps inline code's chip.** It had the chip's padding without its fill, which read as stray spaces beside the name.

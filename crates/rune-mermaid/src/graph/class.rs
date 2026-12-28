@@ -417,7 +417,7 @@ fn parse_side(s: &str, left: bool) -> Option<(String, Option<String>)> {
     Some((s.to_owned(), None))
 }
 
-const SPACING: Spacing = Spacing { node: 38.0, rank: 48.0, cluster: 16.0 };
+const SPACING: Spacing = Spacing { node: 38.0, rank: 48.0, cluster: 16.0, turn: 20.0 };
 
 pub(crate) fn draw(d: &ClassDiagram, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
     let nodes: Vec<DrawNode> = d.classes.iter().map(|c| class_box(c.stereo.as_deref(), &c.label, &c.fields, &c.methods, c.namespace, c.style, paint)).collect();

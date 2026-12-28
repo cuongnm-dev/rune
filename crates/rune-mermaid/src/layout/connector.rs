@@ -4,13 +4,16 @@
 use rune::{Align, Color, TextStyle};
 
 use super::draw::{Edge, Head, Line};
-use super::route::{Ctx, Route};
+use super::route::{Ctx, Route, crossed, rounded};
 use crate::canvas::parts::{Kind, Part};
-use crate::canvas::{Canvas, Measured, arrowhead, diamond_head, ellipse, lerp, over_color, rounded_rect, smooth, unit};
+use crate::canvas::{Canvas, Measured, arrowhead, diamond_head, ellipse, lerp, over_color, rounded_rect, unit};
 use crate::{DiagramStyle, adapt_stroke};
 
 /// An arrowhead's length past its line's width, about Mermaid's 8 px marker.
 const ARROW: f32 = 7.0;
+
+/// How far a node's edge to itself reaches out from its side.
+pub(crate) const LOOP: f32 = 24.0;
 
 /// The room a label takes on its edge: its text with a little air, where the line breaks off.
 pub(crate) fn label_box(m: &Measured) -> [f32; 2] {
@@ -49,8 +52,8 @@ fn label_chip(back: Color, paint: &DiagramStyle) -> Color {
 /// The colour and width `e` draws in.
 fn pen(e: &Edge, paint: &DiagramStyle) -> (Color, f32) {
     let width = e.style.width.unwrap_or(match e.line {
-        Line::Thick => 2.75,
-        _ => 1.5,
+        Line::Thick => 2.5,
+        _ => 1.25,
     });
     let color = e.style.stroke.map_or(paint.line, |col| adapt_stroke(paint.line, col, paint.node_fill.to_oklab()[0] < 0.5));
     (color, width)
@@ -59,15 +62,15 @@ fn pen(e: &Edge, paint: &DiagramStyle) -> (Color, f32) {
 /// Every edge routed through `ctx`, with its label in a gap in the line (on a pill of `backs[i]`
 /// where it would cover a subgraph's border); each edge's drawing and label are kept as a trace
 /// so hovering either node, the edge or its label lights them up. Where an edge still has to
-/// cross text, another edge's label or a subgraph's title (`titles`), the line breaks around it
-/// the way it does around its own label.
+/// cross a subgraph's title (`titles`), the line breaks around it the way it does around its label.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<Measured>], backs: &[Color], titles: &[[f32; 4]], flip: bool, font: TextStyle, paint: &DiagramStyle) {
     let routes: Vec<Option<(Route, Option<[f32; 4]>)>> = (0..edges.len())
         .map(|i| {
             let e = &edges[i];
             (ctx.placed.paths[i].len() > 1).then(|| {
-                let r = ctx.route(i, flip, [inset(e.start), inset(e.end)]);
+                let ends = [(e.from, e.on_cluster[0]), (e.to, e.on_cluster[1])].map(|(v, on)| on.is_none().then_some(v));
+                let r = ctx.route(i, ends, flip, [inset(e.start), inset(e.end)]);
                 let gap = labels[i].as_ref().zip(r.label).map(|(m, at)| {
                     let s = label_box(m);
                     [at[0] - s[0] / 2.0, at[1] - s[1] / 2.0, at[0] + s[0] / 2.0, at[1] + s[1] / 2.0]
@@ -76,11 +79,12 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
             })
         })
         .collect();
-    let all_gaps: Vec<(usize, [f32; 4])> = routes
-        .iter()
-        .enumerate()
-        .filter_map(|(j, o)| o.as_ref().and_then(|o| o.1).map(|g| (j, g)))
-        .collect();
+    // An edge hops over the others where it runs across the ranks.
+    let level = usize::from(!ctx.across);
+    let hops = |i: usize, a: [f32; 2], b: [f32; 2]| {
+        let others = routes.iter().zip(edges).enumerate().filter(|(j, (_, e))| *j != i && e.line != Line::Invisible);
+        if (a[level] - b[level]).abs() < 0.1 { crossed(a, b, others.filter_map(|(_, (r, _))| Some(r.as_ref()?.0.corners.as_slice()))) } else { Vec::new() }
+    };
     for (i, e) in edges.iter().enumerate() {
         c.part(Some(Part::Index(Kind::Edge, i)));
         let start = c.ops.len();
@@ -89,34 +93,34 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
         let mut lit_label = None;
         match &routes[i] {
             None => {
-                let s = labels[i].as_ref().map_or(0.0, |m| label_box(m)[0]);
-                let at = self_loop(c, e, ctx.screen(ctx.placed.centers[e.from]), ctx.sizes[e.from], paint);
+                let at = self_loop(c, e, ctx.screen(ctx.placed.centers[e.from]), ctx.sizes[e.from], ctx.across, paint);
                 if let Some(m) = &labels[i] {
                     let b = label_box(m);
-                    lit_label = Some((c.labels.len(), [at[0], at[1] - b[1] / 2.0, at[0] + b[0], at[1] + b[1] / 2.0], back));
-                    c.label(m, [at[0] + s / 2.0, at[1]], font, label_ink(paint), Align::Center);
+                    let mid = if ctx.across { [at[0], at[1] + b[1] / 2.0] } else { [at[0] + b[0] / 2.0, at[1]] };
+                    lit_label = Some((c.labels.len(), [mid[0] - b[0] / 2.0, mid[1] - b[1] / 2.0, mid[0] + b[0] / 2.0, mid[1] + b[1] / 2.0], back));
+                    c.label(m, mid, font, label_ink(paint), Align::Center);
                 }
             }
             Some((r, gap)) => {
-                let curve_box = r.curve.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
+                let curve = rounded(&r.corners, |a, b| hops(i, a, b));
+                let curve_box = curve.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
                     [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]
                 });
                 let hits_curve = |rect: [f32; 4]| {
                     curve_box[2] >= rect[0] && curve_box[0] <= rect[2] && curve_box[3] >= rect[1] && curve_box[1] <= rect[3]
                 };
-                let others = all_gaps.iter().filter(|&&(j, _)| j != i).map(|&(_, g)| g);
-                let mut runs = vec![r.curve.clone()];
-                for rect in gap.iter().copied().chain(titles.iter().copied()).chain(others) {
+                let mut runs = vec![curve.clone()];
+                for rect in gap.iter().copied().chain(titles.iter().copied()) {
                     if hits_curve(rect) {
                         runs = runs.iter().flat_map(|run| outside(run, rect)).collect();
                     }
                 }
-                connector(c, &runs, [(r.tip_start, r.dir_start), (r.tip_end, r.dir_end)], e, paint);
+                connector(c, &runs, [(r.tips[0], r.dirs[0]), (r.tips[1], r.dirs[1])], e, paint);
                 if let (Some(m), Some(at), Some(g)) = (&labels[i], r.label, *gap) {
                     // Every label sits on a chip a shade off what's behind it, so it reads as the
                     // edge's tag (and hides a subgraph's border it lands on, as the line does).
                     let chip = [g[0] + 1.0, g[1] + 1.0, g[2] - 1.0, g[3] - 1.0];
-                    c.fill(rounded_rect(chip[0], chip[1], chip[2], chip[3], 4.0), label_chip(back, paint));
+                    c.fill(rounded_rect(chip[0], chip[1], chip[2], chip[3], 6.0), label_chip(back, paint));
                     lit_label = Some((c.labels.len(), g, back));
                     c.label(m, at, font, label_ink(paint), Align::Center);
                 }
@@ -236,16 +240,17 @@ fn crow(c: &mut Canvas, h: Head, tip: [f32; 2], d: [f32; 2], width: f32, color: 
     }
 }
 
-/// A loop off the node's right side; returns the left middle of where its label goes.
-fn self_loop(c: &mut Canvas, e: &Edge, ctr: [f32; 2], size: [f32; 2], paint: &DiagramStyle) -> [f32; 2] {
-    let x = ctr[0] + size[0] / 2.0;
-    let (a, b) = ([x, ctr[1] - size[1] / 4.0], [x, ctr[1] + size[1] / 4.0]);
-    let mut path = [a, [x + 18.0, a[1] - 4.0], [x + 26.0, ctr[1]], [x + 18.0, b[1] + 4.0], b];
-    let n = path.len();
-    let (dir_end, dir_start) = (unit(path[n - 2], path[n - 1]), unit(path[1], path[0]));
-    let (tip_end, tip_start) = (path[n - 1], path[0]);
-    path[n - 1] = [tip_end[0] - dir_end[0] * inset(e.end), tip_end[1] - dir_end[1] * inset(e.end)];
-    path[0] = [tip_start[0] - dir_start[0] * inset(e.start), tip_start[1] - dir_start[1] * inset(e.start)];
-    connector(c, &[smooth(&path)], [(tip_start, dir_start), (tip_end, dir_end)], e, paint);
-    [x + 30.0, ctr[1]]
+/// A loop off the node's right side, or its underside where edges come in from the side
+/// (`across`); returns the middle of its outer stretch, past which its label goes.
+fn self_loop(c: &mut Canvas, e: &Edge, ctr: [f32; 2], size: [f32; 2], across: bool, paint: &DiagramStyle) -> [f32; 2] {
+    // `out` from the side and `on` along it from the node's centre.
+    let at = |out: f32, on: f32| if across { [ctr[0] + on, ctr[1] + size[1] / 2.0 + out] } else { [ctr[0] + size[0] / 2.0 + out, ctr[1] + on] };
+    let on = (size[usize::from(!across)] / 4.0).min(LOOP / 2.0);
+    let mut path = [at(0.0, -on), at(LOOP, -on), at(LOOP, on), at(0.0, on)];
+    let (dirs, tips) = ([unit(path[1], path[0]), unit(path[2], path[3])], [path[0], path[3]]);
+    for (k, (i, h)) in [(0, e.start), (3, e.end)].into_iter().enumerate() {
+        path[i] = [tips[k][0] - dirs[k][0] * inset(h), tips[k][1] - dirs[k][1] * inset(h)];
+    }
+    connector(c, &[rounded(&path, |_, _| Vec::new())], [(tips[0], dirs[0]), (tips[1], dirs[1])], e, paint);
+    at(LOOP, 0.0)
 }

@@ -25,6 +25,8 @@ pub(super) const PORT_GAP: f32 = 14.0;
 const PORTS: f32 = 18.0;
 /// How far a port moves to meet its edge straight on.
 const SLIP: f32 = 12.0;
+/// Between an edge going up from a gap and one going down into it: room for a corner and a hop.
+const PASS: f32 = 13.0;
 
 /// What to lay out. Sizes are in the layout's own axes: `[along a layer, across layers]`.
 pub struct Graph {
@@ -247,6 +249,43 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
             let clear = |j: usize| (want - port(j)).abs() >= PORT_GAP && (want - port(j)).signum() == (at as f32 - j as f32).signum();
             if (want - port(at)).abs() <= SLIP && want.abs() <= along::room(g.reach[v], side.len()) && (at == 0 || clear(at - 1)) && (at + 1 == side.len() || clear(at + 1)) {
                 lines[i].port[k] = want;
+            }
+        }
+    }
+
+    // Where two edges cross between ranks, one's upper end passes the other's lower end. A port
+    // that would leave those side by side moves off, far enough that one hops over the other.
+    let mut steps: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ranks];
+    for (i, l) in lines.iter().enumerate() {
+        (1..l.nodes.len()).for_each(|s| steps[rank[l.nodes[0]] + s].push((i, s - 1)));
+    }
+    let mut ways: Vec<Vec<f32>> = lines.iter().map(|l| l.along(&x, &frames)).collect();
+    for side in &sides {
+        for (at, &(i, k)) in side.iter().enumerate() {
+            let v = lines[i].end(k);
+            let step = k * (ways[i].len() - 2);
+            let [near, far] = [ways[i][step + k], ways[i][step + 1 - k]];
+            if (near - far).abs() <= 0.5 {
+                continue;
+            }
+            // The far ends, past this gap, of the edges this one crosses there.
+            let passed: Vec<f32> = steps[rank[v] + 1 - k]
+                .iter()
+                .filter(|&&(j, s)| j != i && (near - ways[j][s + k]) * (far - ways[j][s + 1 - k]) < 0.0)
+                .map(|&(j, s)| ways[j][s + 1 - k])
+                .collect();
+            let clear = |p: f32| passed.iter().all(|q| (p - q).abs() >= PASS);
+            let fits = |p: f32| {
+                let port = |j: usize| lines[side[j].0].port[side[j].1] + x[v];
+                (p - x[v]).abs() <= along::room(g.reach[v], side.len()) && (at == 0 || p - port(at - 1) >= PORT_GAP) && (at + 1 == side.len() || port(at + 1) - p >= PORT_GAP)
+            };
+            if clear(near) {
+                continue;
+            }
+            let to = passed.iter().flat_map(|q| [q - PASS, q + PASS]).filter(|&p| clear(p) && fits(p)).min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
+            if let Some(to) = to {
+                lines[i].port[k] = to - x[v];
+                ways[i][step + k] = to;
             }
         }
     }

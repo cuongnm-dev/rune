@@ -336,6 +336,7 @@ fn reach(shape: NodeShape, size: [f32; 2], across: bool) -> f32 {
         NodeShape::Stadium if !across => (half - size[1] / 2.0 - 2.0).max(half * 0.4),
         NodeShape::Hexagon if !across => (half - size[1] / 4.0 - 6.0).max(half * 0.4),
         NodeShape::Diamond | NodeShape::Hexagon => half * 0.6,
+        NodeShape::Round => (half - 10.0).max(half * 0.6),
         s if s.flat() => (half - 8.0).max(half * 0.5),
         _ => half * 0.45,
     }

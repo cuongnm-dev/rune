@@ -280,3 +280,20 @@ fn chained_subgraphs_sit_one_after_another() {
         }
     }
 }
+
+/// Where two edges cross between ranks, they do it with room to hop: neither runs down close
+/// beside the other, which would read as one line.
+#[test]
+fn crossing_edges_never_run_close_side_by_side() {
+    let src = "flowchart TB\n  subgraph Me[Your side]\n    mic[Mic]\n    ear[Headphones]\n    sub[Captions in both]\n  end\n  subgraph App[App: interpreting for a call]\n    one[Way 1]\n    two[Way 2]\n  end\n  mic -->|spoken| one -->|voice| you[Listener]\n  you -->|spoken| two -->|voice out| ear\n  one -.->|text| sub\n  two -.->|text| sub";
+    let c = canvas(src, &paint_at(true, 2000.0));
+    let down: Vec<(usize, [f32; 3])> = c.traces.iter().enumerate()
+        .flat_map(|(i, t)| t.line.windows(2).filter(|w| (w[0][0] - w[1][0]).abs() < 0.1 && (w[0][1] - w[1][1]).abs() > 2.0).map(move |w| (i, [w[0][0], w[0][1].min(w[1][1]), w[0][1].max(w[1][1])])))
+        .collect();
+    for (k, (i, a)) in down.iter().enumerate() {
+        for (j, b) in down[k + 1..].iter().filter(|(j, _)| j != i) {
+            let beside = a[1].max(b[1]) + 2.0 < a[2].min(b[2]);
+            assert!(!beside || (a[0] - b[0]).abs() > 8.0, "edges {i} and {j} run side by side: {a:?} {b:?}");
+        }
+    }
+}

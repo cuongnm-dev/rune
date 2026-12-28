@@ -339,7 +339,7 @@ fn head(c: &mut Canvas, kind: Kind, label: &Measured, top: [f32; 2], size: [f32;
     let colors = [paint.node_fill, paint.node_border, paint.text];
     match kind {
         Kind::Box => {
-            c.shape(rounded_rect(x - w / 2.0, y, x + w / 2.0, y + h, 4.0), paint.node_fill, paint.node_border, 1.0);
+            c.shape(rounded_rect(x - w / 2.0, y, x + w / 2.0, y + h, 8.0), paint.node_fill, paint.node_border, 1.0);
             c.label(label, [x, y + h / 2.0], paint.font, paint.text, Align::Center);
         }
         Kind::Actor => {

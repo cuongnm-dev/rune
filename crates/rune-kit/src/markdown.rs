@@ -98,7 +98,7 @@ mod text_links;
 
 pub use block_error::BlockError;
 pub use dialect::Dialect;
-pub use frames::{MathFrame, TableFrame};
+pub use frames::{BlockFrame, BlockKind, MathFrame, RowFrame, TableFrame};
 pub use find::{Case, Rendered, find, find_with};
 pub use image::{ImageFrame, MissingImage};
 pub use style::MarkdownStyle;
@@ -371,6 +371,9 @@ pub struct Markdown {
     code_wrap_key: Option<u64>,
     quote_frame: Option<QuoteWire>,
     table_frame: Option<frames::TableFrameFn>,
+    block_frame: Option<frames::BlockFrameFn>,
+    block_frame_key: Option<u64>,
+    table_row_frame: Option<frames::RowFrameFn>,
     table_rows: Option<frames::TableRowsFn>,
     table_frame_key: Option<u64>,
     math_frame: Option<frames::MathFrameFn>,
@@ -397,7 +400,7 @@ impl Markdown {
             diagram_frame: None,
             #[cfg(feature = "mermaid")]
             diagram_frame_key: None,
-            code_frame: None, code_frame_key: None, diff_frame: None, code_wrap: None, code_wrap_key: None, quote_frame: None, table_frame: None, table_rows: None, table_frame_key: None, math_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None, justify: false, reveal_lines: None }
+            code_frame: None, code_frame_key: None, diff_frame: None, code_wrap: None, code_wrap_key: None, quote_frame: None, table_frame: None, block_frame: None, block_frame_key: None, table_row_frame: None, table_rows: None, table_frame_key: None, math_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None, justify: false, reveal_lines: None }
     }
     /// Highlight UTF-8 byte ranges of the Markdown source string (see [`find`]).
     ///
@@ -752,6 +755,8 @@ impl Markdown {
             && self.code_wrap.is_none()
             && self.quote_frame.is_none()
             && self.table_frame.is_none()
+            && self.block_frame.is_none()
+            && self.table_row_frame.is_none()
             && self.table_rows.is_none()
             && self.math_frame.is_none()
             && self.link_favicon.is_none()
@@ -841,6 +846,8 @@ impl Markdown {
     }
 }
 
+#[cfg(test)]
+mod frames_tests;
 #[cfg(test)]
 mod hard_breaks_tests;
 #[cfg(test)]

@@ -532,7 +532,7 @@ impl Renderer<'_> {
                 style_head,
                 build_head,
             );
-            frame = frame.child(head);
+            frame = frame.child(self.framed_row(head, None, &t.head, t.rows.len()));
             let bot_r = if t.rows.is_empty() { r } else { body.radius };
             viewport_corners = [r, r, bot_r, bot_r];
             if !t.rows.is_empty() {
@@ -553,7 +553,7 @@ impl Renderer<'_> {
                         style_row,
                         || row_at(i, cells),
                     );
-                    rows = rows.child(row);
+                    rows = rows.child(self.framed_row(row, Some(i), cells, t.rows.len()));
                 }
                 let rows = if self.streaming { rows.growth_card(inset, 0.0) } else { rows };
                 if fixed.is_some() {
@@ -600,7 +600,7 @@ impl Renderer<'_> {
                 style_head,
                 build_head,
             );
-            frame = frame.child(head);
+            frame = frame.child(self.framed_row(head, None, &t.head, t.rows.len()));
             for (i, cells) in t.rows.iter().enumerate() {
                 let sep = rule(format!("s{i}"));
                 let sep = match s.table_head_rule { Some(c) if i == 0 => sep.fill(c), _ => sep };
@@ -617,7 +617,7 @@ impl Renderer<'_> {
                     style_row,
                     || row_at(i, cells),
                 );
-                frame = frame.child(sep).child(row);
+                frame = frame.child(sep).child(self.framed_row(row, Some(i), cells, t.rows.len()));
             }
             if ring.is_none() {
                 let end = rule("s-end".into());
@@ -658,6 +658,12 @@ impl Renderer<'_> {
             frame = frame.max_w(cap).self_center();
         }
         frame
+    }
+
+    /// `e`, the drawn row of `cells`, as [`Markdown::table_row_frame`] restyles it.
+    fn framed_row(&self, e: El, row: Option<usize>, cells: &[Inline], rows: usize) -> El {
+        let Some(f) = &self.table_row_frame else { return e };
+        f(e, &RowFrame { row, rows, strong: strong_row(cells) })
     }
 
     /// `rows`, a table sized to the text width, scrolling sideways in `decor` when `over` it, with
@@ -768,4 +774,11 @@ impl Renderer<'_> {
         }
         r
     }
+}
+
+/// Whether every cell of a row that has words is bold throughout, as a total is written.
+pub(super) fn strong_row(cells: &[Inline]) -> bool {
+    let bold = |c: &Inline| c.spans.iter().any(|s| matches!(s.2, Style::Strong) && c.text[..s.0].trim().is_empty() && c.text[s.1..].trim().is_empty());
+    let mut worded = cells.iter().filter(|c| !c.text.trim().is_empty()).peekable();
+    worded.peek().is_some() && worded.all(bold)
 }

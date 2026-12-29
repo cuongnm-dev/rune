@@ -1,16 +1,19 @@
 //! Frames around a table and around a rendered display equation, as
 //! [`Markdown::code_frame`] frames a code block: [`Markdown::table_frame`],
-//! [`Markdown::table_rows`] and [`Markdown::math_frame`].
+//! [`Markdown::table_rows`] and [`Markdown::math_frame`]; and the looks of a whole document, block by
+//! block and row by row: [`Markdown::block_frame`] and [`Markdown::table_row_frame`].
 
 use std::hash::Hash;
 use std::rc::Rc;
 
 use rune::El;
 
-use super::Markdown;
+use super::{Block, Markdown};
 
 pub(super) type TableFrameFn = Rc<dyn Fn(El, &TableFrame<'_>) -> El>;
 pub(super) type TableRowsFn = Rc<dyn Fn(usize) -> Option<usize>>;
+pub(super) type BlockFrameFn = Rc<dyn Fn(El, &BlockFrame<'_>) -> El>;
+pub(super) type RowFrameFn = Rc<dyn Fn(El, &RowFrame) -> El>;
 pub(super) type MathFrameFn = Rc<dyn Fn(El, &MathFrame<'_>) -> El>;
 
 /// A table [`Markdown::table_frame`] is wrapping.
@@ -39,6 +42,41 @@ pub struct TableFrame<'a> {
     pub width: Option<f32>,
 }
 
+/// What a top-level block of a document is.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockKind {
+    Paragraph,
+    /// Its level, 1 to 6.
+    Heading(u8),
+    List,
+    /// A block quote, or a GitHub alert of a kind.
+    Quote(Option<super::Alert>),
+    Table,
+    /// Code, a diff, a diagram, a picture or a rule.
+    Other,
+}
+
+/// A top-level block [`Markdown::block_frame`] is given.
+#[non_exhaustive]
+pub struct BlockFrame<'a> {
+    /// Its key: the one from [`Markdown::block_keys`], else its place (`b0`).
+    pub key: &'a str,
+    pub kind: BlockKind,
+}
+
+/// A table's row [`Markdown::table_row_frame`] is given.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowFrame {
+    /// Its place among the body's rows; `None` for the header.
+    pub row: Option<usize>,
+    /// How many body rows the table draws.
+    pub rows: usize,
+    /// Every cell that has words is bold throughout: how Markdown writes a total.
+    pub strong: bool,
+}
+
 /// A rendered display equation [`Markdown::math_frame`] is wrapping. One that fails to render
 /// shows as a code block, through [`Markdown::code_frame`].
 #[non_exhaustive]
@@ -51,6 +89,38 @@ pub struct MathFrame<'a> {
 }
 
 impl Markdown {
+    /// Restyles each top-level block with `f`: a heading's [`El::align`], a paragraph's
+    /// [`El::justify`] or [`El::text_indent`], or an element of the app's own in its place. The
+    /// block's key, the space above it and its width go on what `f` returns. Pass
+    /// [`Self::block_frame_key`] when `f` captures state.
+    ///
+    /// ```
+    /// # use rune::Align;
+    /// # use rune_kit::{Markdown, markdown::BlockKind};
+    /// # let src = "";
+    /// # let _ =
+    /// Markdown::new(src).block_frame(|el, b| if b.kind == BlockKind::Heading(1) { el.align(Align::Center) } else { el })
+    /// # ;
+    /// ```
+    pub fn block_frame(mut self, f: impl Fn(El, &BlockFrame<'_>) -> El + 'static) -> Self {
+        self.block_frame = Some(Rc::new(f));
+        self
+    }
+
+    /// Cache key for [`Self::block_frame`] and [`Self::table_row_frame`]: everything their closures
+    /// capture. It joins every block's cache key.
+    pub fn block_frame_key(mut self, key: impl Hash) -> Self {
+        self.block_frame_key = Some(crate::syntax::hash_of(key));
+        self
+    }
+
+    /// Restyles each row of a table with `f`: the rules a statement sets over its totals. The rules
+    /// of the style ([`crate::MarkdownStyle::table_rules`]) stand between the rows `f` returns.
+    pub fn table_row_frame(mut self, f: impl Fn(El, &RowFrame) -> El + 'static) -> Self {
+        self.table_row_frame = Some(Rc::new(f));
+        self
+    }
+
     /// Wraps each table with `f`, which gets the drawn table and a [`TableFrame`] describing
     /// it: a toolbar that copies [`TableFrame::source`], or a "Show all" row under a table that
     /// [`Self::table_rows`] cut short. Pass [`Self::table_frame_key`] when `f` captures state.
@@ -89,5 +159,21 @@ impl Markdown {
     pub fn math_frame(mut self, f: impl Fn(El, &MathFrame<'_>) -> El + 'static) -> Self {
         self.math_frame = Some(Rc::new(f));
         self
+    }
+}
+
+impl super::render::Renderer<'_> {
+    /// `e`, the drawn block `b`, as [`Markdown::block_frame`] restyles it.
+    pub(super) fn framed_block(&self, e: El, b: &Block, key: &str, top_level: bool) -> El {
+        let Some(f) = self.block_frame.as_ref().filter(|_| top_level) else { return e };
+        let kind = match b {
+            Block::Para(_) => BlockKind::Paragraph,
+            Block::Heading(l, _) => BlockKind::Heading(*l),
+            Block::List { .. } => BlockKind::List,
+            Block::Quote(alert, _) => BlockKind::Quote(*alert),
+            Block::Table(_) => BlockKind::Table,
+            Block::Code(_) | Block::Diff(_) | Block::Mermaid(_) | Block::Image { .. } | Block::Rule => BlockKind::Other,
+        };
+        f(e, &BlockFrame { key, kind })
     }
 }

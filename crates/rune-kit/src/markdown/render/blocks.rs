@@ -218,6 +218,8 @@ impl Renderer<'_> {
                 RenderFrame::Blocks { blocks, pre, maps, names, top_level, in_item, open_tail, allow_memo, idx, prev_mb, after_heading, last_dir, col: cur_col, pending } => {
                     if let Some(child_el) = ret.take() {
                         let (key, top, prose, cap_prose, own) = pending.take().unwrap();
+                        // `idx` is past the block whose frames drew this.
+                        let child_el = self.framed_block(child_el, &blocks[*idx - 1], &key, *top_level);
                         let drawn = if prose { bidi::directed(child_el, own.or(*last_dir)) } else { child_el };
                         let drawn = cap_prose_width(drawn, self.s.prose_width.filter(|_| cap_prose), self.s.prose_center);
                         if own.is_some() { *last_dir = own; }
@@ -285,6 +287,7 @@ impl Renderer<'_> {
                                     let child_el = self.unmemoised_block(b, pb, map, dirs, &mut sub_qpc, *top_level);
                                     debug_assert_eq!(self.next_source.get(), src_at + src_n);
                                     debug_assert_eq!(self.next_task.get(), task_at + task_n);
+                                    let child_el = self.framed_block(child_el, b, &key_c, *top_level);
                                     let drawn = if prose { bidi::directed(child_el, dir) } else { child_el };
                                     cap_prose_width(drawn, self.s.prose_width.filter(|_| cap_prose), self.s.prose_center).key(key_c).mt(top)
                                 });
@@ -326,6 +329,7 @@ impl Renderer<'_> {
                                 if let (true, Block::Para(_), Some(lines)) = (child_open_tail, b, self.reveal_lines) {
                                     child_el = self.revealing(child_el, lines);
                                 }
+                                child_el = self.framed_block(child_el, b, &key, *top_level);
                                 if attach_trailing
                                     && let Some((gap, trailing_child)) = self.trailing_last_line.borrow_mut().take()
                                 {

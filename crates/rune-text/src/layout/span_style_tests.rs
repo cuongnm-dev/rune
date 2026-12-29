@@ -852,3 +852,16 @@ next line";
         }
     }
 }
+
+/// A note's number set larger than the prose stays inside its line; larger words still grow it.
+#[test]
+fn raised_figures_never_grow_their_line() {
+    let style = TextStyle::new(14.0, 400.0).lh(22.0);
+    let height = |text: &str, at: std::ops::Range<usize>| {
+        let mut t = TextSystem::new(&[INTER], ("Inter", "Inter"));
+        t.layout_rich(text, &[Span::new(at.start, at.end).size(18.0)], style, 1.0, Some(400.0)).height()
+    };
+    let at = |s: &str, w: &str| s.find(w).map(|i| i..i + w.len()).unwrap();
+    assert_eq!(height("Costs rose.¹²", at("Costs rose.¹²", "¹²")), 22.0);
+    assert!(height("Costs rose. Now", at("Costs rose. Now", "Now")) > 22.0);
+}

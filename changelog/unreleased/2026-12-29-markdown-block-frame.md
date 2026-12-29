@@ -1,0 +1,1 @@
+- `Markdown::block_frame` restyles or replaces each top-level block by its key and `BlockKind` (a centred title, an indented justified paragraph), and `Markdown::table_row_frame` each table row, told whether the row is bold throughout, as a total is written. `Markdown::block_frame_key` joins their captured state to the cache keys.

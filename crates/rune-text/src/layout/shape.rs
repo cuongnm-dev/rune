@@ -45,6 +45,11 @@ fn variations(style: TextStyle, size: f32) -> Vec<parley::FontVariation> {
     settings
 }
 
+/// Whether `s` is only superscript or subscript figures (`¹²`), which a font draws small and raised.
+fn raised_figures(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| matches!(c, '¹' | '²' | '³' | '⁰' | '⁴'..='⁹' | '₀'..='₉'))
+}
+
 /// Invisible zero-width Unicode formatting controls (all 12 bidi controls plus sibling
 /// standalone `Cf` default-ignorable controls that form their own grapheme cluster).
 /// Excludes `Extend`/`ZWJ` controls such as U+200C (ZWNJ) and U+200D (ZWJ), which attach to
@@ -574,10 +579,13 @@ impl TextSystem {
                     // line-height does, can then poke 0.43 px below a 14/22 line's strut and grow it. Its box
                     // is its content area instead (`line-height: normal`, no leading: the usual `code`
                     // reset), so it grows the line only where its glyphs don't fit. A larger run keeps the
-                    // paragraph's ratio.
+                    // paragraph's ratio, but for raised figures, which are drawn small at any size: a
+                    // note's number is no reason for a taller line (CSS `sup { line-height: 0 }`).
                     b.push(
                         if sz <= style.size {
                             LineHeight::MetricsRelative(1.0)
+                        } else if raised_figures(&text[r.clone()]) {
+                            LineHeight::Absolute(0.0)
                         } else {
                             LineHeight::FontSizeRelative(style.line_px() / style.size)
                         },

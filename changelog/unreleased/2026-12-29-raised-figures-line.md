@@ -1,0 +1,1 @@
+- Superscript and subscript figures (`¹²`, `₂`) set larger than their paragraph with `Span::size` no longer make their line taller, as CSS's usual `sup { line-height: 0 }`.

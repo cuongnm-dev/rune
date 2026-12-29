@@ -35,6 +35,18 @@ impl MarkdownStyle {
         self.list_nested_margin = pts(bottom);
         self
     }
+    /// The space under a short paragraph that is bold from end to end and has a block after it (by
+    /// default its own margin, as any paragraph). Writers use such a line as a heading, so with
+    /// this it stands as near what it leads as a heading does.
+    ///
+    /// ```
+    /// # use rune_kit::MarkdownStyle;
+    /// let _s = MarkdownStyle::neutral(false).heading_margin(3, 16.0, 8.0).strong_lead_margin(8.0);
+    /// ```
+    pub fn strong_lead_margin(mut self, bottom: f32) -> Self {
+        self.strong_lead_margin = Some(pts(bottom));
+        self
+    }
     pub fn quote_margin(mut self, top: f32, bottom: f32) -> Self {
         self.block_margin[1] = [pts(top), pts(bottom)];
         self

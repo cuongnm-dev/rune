@@ -158,3 +158,17 @@ fn fenwick_crossings_matches_pairwise_on_dense_layer_with_parallel_edges() {
     assert!(naive > 0);
     assert_eq!(crate::layout::order::crossings(&layers, &nodes), naive);
 }
+
+/// A chain over a fork stands on one line: evening out the fork's branches would take a node or
+/// two of it a few points aside.
+#[test]
+fn a_chain_over_a_fork_stands_on_one_line() {
+    let mut g = graph(10, &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (7, 9), (9, 3)]);
+    for (size, w) in g.sizes.iter_mut().zip([122.0, 143.0, 195.0, 184.0, 176.0, 129.0, 88.0, 180.0, 136.0, 160.0]) {
+        size[0] = w;
+    }
+    g.reach = g.sizes.iter().map(|s| s[0] / 2.0 - 8.0).collect();
+    (g.edges[7].label, g.edges[8].label) = (Some([25.0, 21.0]), Some([45.0, 21.0]));
+    let p = layout(&g, &SP).unwrap();
+    assert!((4..7).all(|v| p.centers[v][0] == p.centers[v + 1][0]), "{:?}", p.centers);
+}

@@ -204,6 +204,16 @@ fn collapsed_bottom(mut b: &Block, s: &MarkdownStyle, mut i: usize, mut in_item:
     }
 }
 
+/// The most letters a bold paragraph has to stand as a heading: about one line of prose.
+const LEAD_MOST: usize = 80;
+
+/// Whether `b` is a paragraph someone wrote as a heading: one short run of bold from end to end.
+pub(super) fn leads(b: &Block) -> bool {
+    let Block::Para(p) = b else { return false };
+    let bold = |&(from, to, style): &(usize, usize, Style)| from == 0 && to == p.text.len() && style == Style::Strong;
+    p.spans.iter().any(bold) && p.text.chars().take(LEAD_MOST + 1).count() <= LEAD_MOST
+}
+
 pub(super) use crate::syntax::hash_of;
 
 /// A renderer over `cfg` and `style` for tests: the per-draw state a real draw starts empty.

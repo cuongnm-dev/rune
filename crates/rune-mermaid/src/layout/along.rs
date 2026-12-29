@@ -11,6 +11,10 @@ use super::steady::Memo;
 const MIDDLE: i32 = 640;
 const END: i32 = 160;
 const DRAW: i32 = 10;
+/// What a point off the middle of its node's side costs an edge that is alone at both ends: more
+/// than evening out the edges beside other nodes, so a chain stands on one line, and less than any
+/// bend.
+const LONE: i32 = 4;
 /// What a node's own width costs to stretch: more than any pull on it.
 const STIFF: i32 = 10_000;
 /// How hard a node streaming in holds its place along its rank against all that pulls on it.
@@ -99,12 +103,16 @@ pub(super) fn places(g: &Graph, sp: &Spacing, nodes: &[LNode], layers: &[Vec<usi
     if nodes.len() <= SLIDE_MOST {
         let (x, _) = program.solve(lines, true, &[]);
         let (x, ports) = program.solve(lines, true, &middles(lines, &x));
-        // An edge found to run straight keeps its ports there; the others' stay close together,
-        // in order beside them.
+        // An edge found to run straight keeps its ports there, and so does the end of a long one
+        // that its middle runs straight into; the others' stay close together, in order beside them.
         for (l, ends) in lines.iter_mut().zip(ports) {
             if l.nodes[1..l.nodes.len() - 1].iter().all(|&v| x[1 + v] == x[ends[0]]) && x[ends[0]] == x[ends[1]] {
-                l.port = [0, 1].map(|k| (x[ends[k]] - x[1 + l.end(k)]) as f32);
-                l.straight = true;
+                l.straight = [true; 2];
+            } else if l.nodes.len() > 3 {
+                l.straight = [0, 1].map(|k| x[ends[k]] == x[1 + l.beside(k)]);
+            }
+            for k in (0..2).filter(|&k| l.straight[k]) {
+                l.port[k] = (x[ends[k]] - x[1 + l.end(k)]) as f32;
             }
         }
         for (v, side) in sides.iter().enumerate() {
@@ -112,12 +120,12 @@ pub(super) fn places(g: &Graph, sp: &Spacing, nodes: &[LNode], layers: &[Vec<usi
             for w in side.windows(2) {
                 let least = lines[w[0].0].port[w[0].1] + gap;
                 let line = &mut lines[w[1].0];
-                line.port[w[1].1] = if line.straight { line.port[w[1].1] } else { line.port[w[1].1].max(least) };
+                line.port[w[1].1] = if line.straight[w[1].1] { line.port[w[1].1] } else { line.port[w[1].1].max(least) };
             }
             for w in side.windows(2).rev() {
                 let most = lines[w[1].0].port[w[1].1] - gap;
                 let line = &mut lines[w[0].0];
-                line.port[w[0].1] = if line.straight { line.port[w[0].1] } else { line.port[w[0].1].min(most) };
+                line.port[w[0].1] = if line.straight[w[0].1] { line.port[w[0].1] } else { line.port[w[0].1].min(most) };
             }
         }
         pulls = middles(lines, &x);
@@ -164,6 +172,7 @@ impl Program<'_> {
         let (mut arcs, mut free) = (self.bounds.clone(), self.free);
         let mut ends: Vec<[usize; 2]> = lines.iter().map(|l| [1 + l.end(0), 1 + l.end(1)]).collect();
         let mut pulls: Vec<Pull> = Vec::new();
+        let alone = |i: usize| (0..2).all(|k| self.sides[2 * lines[i].end(k) + k].len() == 1);
         if slide {
             for (v, side) in self.sides.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
                 let (node, reach) = (1 + v / 2, room(self.g.reach[v / 2], side.len()) as i32);
@@ -178,7 +187,7 @@ impl Program<'_> {
                     if at > 0 {
                         arcs.push(Arc { from: free - 1, to: free, len: port_gap(self.g.reach[v / 2], side.len()) as i32, weight: 0 });
                     }
-                    pulls.push(Pull { from: node, to: free, ahead: lines[i].port[k], weight: 1 });
+                    pulls.push(Pull { from: node, to: free, ahead: lines[i].port[k], weight: if alone(i) { LONE } else { 1 } });
                     ends[i][k] = free;
                     free += 1;
                 }
@@ -192,7 +201,7 @@ impl Program<'_> {
                 let (from, out) = if k == 0 { (ends[0], port[0]) } else { (1 + w[0], 0.0) };
                 let (to, into) = if k == last { (ends[1], port[1]) } else { (1 + w[1], 0.0) };
                 let weight = match (k == 0, k == last) {
-                    _ if l.straight && !slide => MIDDLE,
+                    _ if l.straight == [true; 2] && !slide => MIDDLE,
                     (true, false) => END - DRAW * i32::from(busier),
                     (false, true) => END - DRAW * i32::from(!busier),
                     _ => MIDDLE,

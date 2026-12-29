@@ -2,7 +2,7 @@
 //! leaf block dispatch.
 
 use super::super::*;
-use super::{Flow, Lead, Renderer, collapsed, collapsed_bottom, collapsed_top, rendered_keys};
+use super::{Flow, Lead, Renderer, collapsed, collapsed_bottom, collapsed_top, leads, rendered_keys};
 
 type PendingItem = (usize, f32, Option<(TaskState, usize)>, bool);
 
@@ -246,8 +246,9 @@ impl Renderer<'_> {
                             _ if *after_heading => *prev_mb,
                             _ => mt.max(*prev_mb),
                         };
-                        *prev_mb = mb;
-                        *after_heading = matches!(b, Block::Heading(..));
+                        let under = self.s.strong_lead_margin.filter(|_| !*in_item && leads(b));
+                        *prev_mb = under.unwrap_or(mb);
+                        *after_heading = under.is_some() || matches!(b, Block::Heading(..));
                         let key = std::mem::take(&mut names[i]);
                         if *top_level { self.current_block_key.replace(key.clone().into()); }
                         if i > 0 { self.flow.set(Flow { lead: None, ..self.flow.get() }); }

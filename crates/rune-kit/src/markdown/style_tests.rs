@@ -326,6 +326,7 @@ fn paragraph_heading_and_image_margins_preserve_defaults_and_apply_overrides() {
     assert_eq!(san.image_margin, [0.0, 0.0]);
 
     // Every margin builder changes the style hash.
+    assert_ne!(hash_of(&base), hash_of(base.clone().strong_lead_margin(8.0)));
     assert_ne!(hash_of(&base), hash_of(base.clone().paragraph_margin(0.0, 20.0)));
     assert_ne!(hash_of(&base), hash_of(base.clone().heading_margin(1, 10.0, 6.0)));
     assert_ne!(hash_of(&base), hash_of(base.clone().heading_margin(2, 10.0, 6.0)));
@@ -663,6 +664,15 @@ fn list_quote_rule_margins_first_last_nesting_collapsing_and_cache_isolation() {
     assert!((rh_big[0] - 44.0).abs() < 0.5, "rule(44) + h2(24) collapses to 44: {rh_big:?}");
     let (rh_small, _, _, _) = measure_gaps("---\n\n## Next", 2, base.clone().rule_margin(10.0, 6.0).heading_margin(2, 24.0, 10.0));
     assert!((rh_small[0] - 24.0).abs() < 0.5, "rule(6) + h2(24) collapses to 24: {rh_small:?}");
+
+    // 3b. With strong_lead_margin a short line bold from end to end stands near what it leads, as a
+    // heading does; bold with more words after it, or more than a line of it, is prose.
+    let lead = |doc: &str| measure_gaps(doc, 3, base.clone().paragraph_margin(0.0, 16.0).strong_lead_margin(8.0)).0;
+    let long = format!("One.\n\n**{}**\n\nTwo.", "bold ".repeat(20).trim_end());
+    for (doc, want) in [("One.\n\n**Lead**\n\nTwo.", 8.0), ("One.\n\n**Lead**\n\n- item", 8.0), ("One.\n\n**Lead** and more\n\nTwo.", 16.0), (long.as_str(), 16.0)] {
+        let gaps = lead(doc);
+        assert!((gaps[0] - 16.0).abs() < 0.5 && (gaps[1] - want).abs() < 0.5, "{doc:?}: {gaps:?}");
+    }
 
     // 4. Nested list inside a list item keeps its own 4 pt spacing regardless of list_margin.
     let mut rt_nested = Runtime::new(

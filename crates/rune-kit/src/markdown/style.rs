@@ -85,6 +85,8 @@ pub struct MarkdownStyle {
     /// Space above and below paragraphs, headings (levels 1 to 3, then 4+) and images.
     pub(super) paragraph_margin: [f32; 2],
     pub(super) heading_margin: [[f32; 2]; 4],
+    /// Space under a paragraph that stands as a heading (see [`MarkdownStyle::strong_lead_margin`]).
+    pub(super) strong_lead_margin: Option<f32>,
     pub(super) image_margin: [f32; 2],
     /// Space above and below a table (collapsed with its neighbours' like CSS margins).
     pub(super) table_margin: [f32; 2],
@@ -268,6 +270,7 @@ impl MarkdownStyle {
             table_head_pad: None,
             table_full_width: false,
             paragraph_margin: [0.0, 12.0],
+            strong_lead_margin: None,
             heading_margin: [[28.0, 12.0], [24.0, 10.0], [20.0, 8.0], [20.0, 8.0]],
             image_margin: [24.0, 24.0],
             table_margin: [12.0, 16.0],

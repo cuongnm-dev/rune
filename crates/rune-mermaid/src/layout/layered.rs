@@ -107,8 +107,8 @@ pub(super) struct Chain {
     pub(super) nodes: Vec<usize>,
     pub(super) port: [f32; 2],
     pub(super) stop: [Option<usize>; 2],
-    /// Whether it was found to run straight from end to end.
-    pub(super) straight: bool,
+    /// Whether it was found to run straight into each end.
+    pub(super) straight: [bool; 2],
     turned: bool,
 }
 
@@ -200,7 +200,7 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
             nodes[w[0]].succs.push(w[1]);
             nodes[w[1]].preds.push(w[0]);
         }
-        lines.push(Chain { edge: i, nodes: line, port: [0.0; 2], stop, straight: false, turned: turned[i] });
+        lines.push(Chain { edge: i, nodes: line, port: [0.0; 2], stop, straight: [false; 2], turned: turned[i] });
         if nodes.len() > n + MAX_DUMMIES {
             return None;
         }

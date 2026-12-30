@@ -234,6 +234,15 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
             }
             Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock) => Tail::Code,
             Event::Start(Tag::Table(_)) | Event::Rule => Tail::None,
+            // A tight item's text after a block of it starts no paragraph of its own.
+            Event::Text(_)
+            | Event::Code(_)
+            | Event::InlineHtml(_)
+            | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. })
+                if b.tail == Tail::None && b.code.is_none() =>
+            {
+                Tail::Inline(range.start, Scope::Para)
+            }
             _ => b.tail,
         };
         #[cfg(feature = "math")]
@@ -377,6 +386,9 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
                 TagEnd::HtmlBlock if dialect.html_as_text => b.flush_inline(),
                 TagEnd::CodeBlock => {
                     if let Some((text, fence, map)) = b.code.take() {
+                        if src[range.clone()].starts_with(['`', '~']) && fence_closed(&src[range]) {
+                            b.tail = Tail::None;
+                        }
                         b.push_code(text, fence, map, false);
                     }
                 }

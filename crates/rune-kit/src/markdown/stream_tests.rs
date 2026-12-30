@@ -67,6 +67,23 @@ fn an_open_span_never_shows_its_markers() {
     }
 }
 
+/// A tight item's text after a block of it is inline text like any other.
+#[test]
+fn an_open_span_after_an_items_block_never_shows_its_markers() {
+    for (head, rest) in [
+        ("1. Run:\n   ```\n   a **b\n   ```\n", "   It is in `C:\\dir\\x.ps1` and **here**, see [it](y)."),
+        ("- a\n  ***\n", "  **then** a `span` and *[more](y)*"),
+    ] {
+        let whole = shown(&parse(&format!("{head}{rest}")));
+        for typed in prefixes(rest) {
+            let text = shown(&stream(&format!("{head}{typed}")));
+            assert!(whole.starts_with(&text), "{typed:?} shows {text:?}, not the start of {whole:?}");
+        }
+    }
+    let inside = "- a\n  ```\n  x `y";
+    assert_eq!(stream(inside), parse(inside), "a block still open is code");
+}
+
 #[test]
 fn an_open_span_draws_as_it_will_end() {
     assert_eq!(styled(&stream("…and **Settings ›"), Style::Strong), ["Settings ›"]);

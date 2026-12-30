@@ -152,6 +152,74 @@ module.exports = {
 }
 
 #[test]
+fn a_blink_steps_at_ten_hz_between_its_low_and_full() {
+    use rune::LoopKind;
+    let cycle = |s: &str| match super::parse_loop(s).expect(s).kind {
+        LoopKind::OpacityCycle(c) => c,
+        other => panic!("{s} is {other:?}"),
+    };
+    let c = cycle("blink:1.2:0.4");
+    assert_eq!((c.period, c.fps, c.still), (1.2, 10.0, 0.4));
+    assert!((c.sample(0.0) - 0.4).abs() < 1e-3 && c.sample(0.6) == 1.0);
+    // Ease-in-out at a quarter of the way up.
+    assert!((c.sample(0.15) - (0.4 + 0.6 * 0.1292)).abs() < 1e-3);
+    // Every stop draws and none is over full: what the renderer asks of a loop it steps alone.
+    for low in ["0", "0.1", "0.4", "0.7", "1"] {
+        let c = cycle(&format!("blink:2:{low}"));
+        assert!(
+            c.stops.iter().all(|&(_, v)| v > 0.001 && v <= 1.0),
+            "{low}: {:?}",
+            c.stops
+        );
+    }
+    // A short one keeps its dips apart, and a period 32 bits cannot hold is no panic.
+    assert_eq!(cycle("blink:0.4:0.2").fps, 20.0);
+    assert_eq!(cycle("blink:1e-60:0.2").fps, 60.0);
+    assert!(cycle("blink:1e300:0.2").period.is_finite());
+}
+
+#[test]
+fn only_a_blinking_mark_leaves_the_accessibility_tree() {
+    let src = r#"
+const ui = require("@rune/ui");
+const MARK = Object.freeze({ w: 8, h: 8, fill: "indicator", loop: "blink:2:0.2" });
+module.exports = {
+    render() {
+        return ui.col({ w: 300, gap: 4 }, [
+            ui.box({ key: "bare", w: 8, h: 8, fill: "indicator", loop: "blink:2:0.2" }),
+            ui.box(MARK, { key: "frozen" }),
+            ui.box({ key: "still", w: 8, h: 8, fill: "indicator" }),
+            ui.box({ key: "named", w: 8, h: 8, fill: "indicator", label: "Live", loop: "blink:2:0.2" }),
+            ui.box({ key: "pressed", w: 8, h: 8, fill: "indicator", loop: "blink:2:0.2", onPress() {} }),
+            ui.box(MARK, { key: "parent" }, [ui.text("Writing", { key: "words" })]),
+        ]);
+    },
+};
+"#;
+    let (rt, logged) = render_runtime(src, (300.0, 300.0));
+    assert!(
+        logged.borrow().is_empty(),
+        "unexpected logs: {:?}",
+        logged.borrow()
+    );
+    let tree = rt.accessibility_json().to_string();
+    for (key, shown) in [
+        ("bare", false),
+        ("frozen", false),
+        ("still", true),
+        ("named", true),
+        ("pressed", true),
+        ("words", true),
+    ] {
+        assert_eq!(
+            tree.contains(&format!("\"{key}\"")),
+            shown,
+            "{key} in {tree}"
+        );
+    }
+}
+
+#[test]
 fn hover_transition_seconds_tween_and_zero_lands_at_once() {
     let src = r#"
 const ui = require("@rune/ui");

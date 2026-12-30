@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use crate::bridge::{HostCtx, Val};
-use rune::{Align, Color, El, ScrollSpec, TextStyle};
+use rune::{Align, Color, El, LoopKind, ScrollSpec, TextStyle};
 
 pub use super::atoms::prop_names;
 pub(crate) use super::atoms::{Atom, NAMES, atom};
@@ -67,6 +67,10 @@ pub(crate) struct Props {
     layout: bool,
     gradient: Option<Box<Gradient>>,
     pub(crate) uncacheable: bool,
+    /// `loop` is a blink.
+    blinks: bool,
+    /// A prop gives it a name, a role or the keyboard.
+    speaks: bool,
 }
 
 impl Props {
@@ -107,7 +111,21 @@ impl Props {
             layout: false,
             gradient: None,
             uncacheable: false,
+            blinks: false,
+            speaks: false,
         }
+    }
+
+    /// Whether these are a blinking mark's: no name, no role, nothing to press, hover or reach by
+    /// keyboard. A box of them with nothing inside is for the eye alone.
+    pub(crate) fn is_mark(&self) -> bool {
+        self.blinks
+            && !self.speaks
+            && self.on_hover.is_none()
+            && self.on_middle_press.is_none()
+            && self.on_drag.is_none()
+            && self.on_link.is_none()
+            && self.on_scroll.is_none()
     }
 
     /// The resolved base text colour (explicit `color` prop or the environment default).
@@ -341,6 +359,10 @@ impl Props {
             )),
         };
         let string = |v| as_str(atom, v);
+        self.speaks |= matches!(
+            atom,
+            Atom::Role | Atom::Label | Atom::Help | Atom::Focusable
+        );
         match atom {
             Atom::Key => {
                 self.key = Some(match v {
@@ -632,6 +654,11 @@ impl Props {
             Atom::Loop => match v {
                 Value::Str(s) => {
                     let spec = effects::parse_loop(s)?;
+                    if matches!(spec.kind, LoopKind::OpacityCycle(_)) {
+                        self.blinks = true;
+                        // Whether it is a mark shows with its children, which no template has.
+                        self.uncacheable = true;
+                    }
                     with(e, |e| e.looping(spec));
                 }
                 Value::Nil => {}
@@ -718,7 +745,7 @@ impl Props {
     }
 }
 
-fn with(e: &mut El, f: impl FnOnce(El) -> El) {
+pub(crate) fn with(e: &mut El, f: impl FnOnce(El) -> El) {
     let taken = std::mem::replace(e, rune::el());
     *e = f(taken);
 }

@@ -335,7 +335,13 @@ fn build(
             if rich.is_some() {
                 rich_default_color = Some(p.resolved_text_color(env));
             }
+            // Out of the accessibility tree, a mark's loop steps without the rest of the window
+            // (`El::cycle`).
+            let mark = !is_text && children.is_none() && press.is_none() && p.is_mark();
             p.finish(arena.get_mut(slot), env, is_text, press, attach);
+            if mark {
+                props::with(arena.get_mut(slot), El::a11y_hidden);
+            }
         }
         if let Some(rich) = rich {
             rich.apply(

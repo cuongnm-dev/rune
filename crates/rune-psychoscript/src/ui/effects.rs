@@ -2,7 +2,7 @@
 //! `cx`, `cy`), `loop`, `bounce`, and a `hoverTransition` in seconds.
 
 use crate::bridge::{HostCtx, Val};
-use rune::{Anim, Color, Curve, Easing, El, LoopSpec, Spring};
+use rune::{Anim, Color, Curve, Cycle, Easing, El, LoopSpec, Spring};
 
 use super::Env;
 use super::values::{Value, name, read};
@@ -124,8 +124,41 @@ thread_local! {
     pub(crate) static APPLIED: std::cell::RefCell<Vec<(Geometry, Vec<Color>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// How often a blink steps, in Hz, on a timer of its own rather than on every display frame, as
+/// browsers throttle an animation nobody needs smooth. Ten steps a second move `blink:1.2:0.4` by
+/// at most 0.17 at a time, which reads as one fade on a mark a few points across.
+const BLINK_HZ: f32 = 10.0;
+/// The steps a blink too short for [`BLINK_HZ`] still gets in each period.
+const BLINK_STEPS: f32 = 8.0;
+/// The rate no blink goes past: a display's.
+const BLINK_MAX_HZ: f32 = 60.0;
+
+/// The dip of a blink, by the opacity it goes down to in 255ths: CSS `ease-in-out` up from there
+/// and back, at eighths of a period, with straight lines between. [`Cycle`] borrows its stops for
+/// good, so every low there is stands here once; rejected: leaking a list for each new string.
+static DIPS: [[(f32, f32); 9]; 256] = {
+    // How far under full each eighth stands: 1 less the easing.
+    const UNDER: [f32; 9] = [1.0, 0.8708, 0.5, 0.1292, 0.0, 0.1292, 0.5, 0.8708, 1.0];
+    let mut dips = [[(0.0, 1.0); 9]; 256];
+    let mut i = 0;
+    while i < dips.len() {
+        // Down to nothing stops one step short of it: the renderer steps a loop alone only while
+        // every stop draws its box.
+        let low = if i == 0 { 1 } else { i } as f32 / 255.0;
+        let mut at = 0;
+        while at < UNDER.len() {
+            dips[i][at] = (at as f32 / 8.0, 1.0 - (1.0 - low) * UNDER[at]);
+            at += 1;
+        }
+        i += 1;
+    }
+    dips
+};
+
 /// `loop: "spin:<s>" | "slide:<s>:<dx>:<dy>" | "blink:<s>:<low>"`: a turn every `s` seconds; a
-/// sweep to `(dx, dy)` fractions of the node's own size; or opacity dipping to `low` and back.
+/// sweep to `(dx, dy)` fractions of the node's own size; or opacity dipping to `low` and back,
+/// in steps ([`BLINK_HZ`]) on the wall clock, so blinks of one period dip together. Reduced motion
+/// holds a blink at `low`.
 pub(crate) fn parse_loop(s: &str) -> Result<LoopSpec, String> {
     let mut parts = s.split(':');
     let kind = parts.next().unwrap_or_default();
@@ -159,7 +192,15 @@ pub(crate) fn parse_loop(s: &str) -> Result<LoopSpec, String> {
             if !(0.0..=1.0).contains(&low) {
                 return Err(format!("loop {s:?}: low must be between 0 and 1"));
             }
-            Ok(LoopSpec::opacity(period(&nums)?, 0.0, low as f32, 1.0))
+            // A cycle keeps its period in 32 bits: a longer or shorter one would not be a number there.
+            let period = period(&nums)?.clamp(0.01, 1e6) as f32;
+            Ok(LoopSpec::cycle(Cycle {
+                period,
+                phase: 0.0,
+                stops: &DIPS[(low * 255.0).round() as usize],
+                still: low as f32,
+                fps: (BLINK_STEPS / period).clamp(BLINK_HZ, BLINK_MAX_HZ),
+            }))
         }
         _ => Err(format!(
             "loop must be \"spin:<s>\", \"slide:<s>:<dx>:<dy>\" or \"blink:<s>:<low>\", got {s:?}"

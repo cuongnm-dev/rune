@@ -434,3 +434,33 @@ fn shift_down_scrolls_viewport_and_crosses_unmounted_virtual_rows_without_caret_
         assert!(e.caret.is_none(), "no caret exposed on plain selectable row {:?}", e.key);
     }
 }
+
+#[test]
+fn a_still_press_stays_a_click_while_the_text_moves_under_it() {
+    fn view(above: &f32, _: &mut Cx<f32>) -> El {
+        let line = |key, words| text(words).key(key).font(style()).selectable(true);
+        col().w(300.0).h(300.0).child(el().w_full().h(*above)).child(
+            col().key("page").selection_group(true).child(line("a", "one two three")).child(line("b", "four five six")).child(line("c", "seven eight")),
+        )
+    }
+    let mut rt = Runtime::new(100.0, view, (300.0, 300.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let mut press = |to: (f32, f32), clicks: usize| {
+        rt.state = 100.0;
+        rt.frame(1.0);
+        for _ in 1..clicks { click_at(&mut rt, 40.0, 130.0, 0.01); }
+        rt.pointer_down(40.0, 130.0);
+        rt.frame(0.01);
+        rt.state = 80.0;
+        rt.frame(0.01);
+        rt.pointer_move(to.0, to.1);
+        rt.frame(0.01);
+        rt.pointer_up(to.0, to.1);
+        rt.frame(0.01);
+        rt.selected_text()
+    };
+    assert_eq!(press((40.0, 130.0), 1), None, "the hand did not move");
+    assert_eq!(press((42.0, 131.0), 1), None, "nor by a tremble");
+    assert_eq!(press((40.0, 130.0), 2).as_deref().map(str::trim), Some("five"), "a double click keeps its word");
+    assert!(press((90.0, 131.0), 1).is_some(), "a drag selects from what was pressed");
+}

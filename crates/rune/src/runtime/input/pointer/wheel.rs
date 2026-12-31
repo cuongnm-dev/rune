@@ -153,7 +153,9 @@ impl RuntimeCore {
 
     /// A wheel, a notch, a hand glide or a fling lets go of the hover hold and scroll holds, and closes help.
     #[inline]
-    pub(in crate::runtime) fn scroll_input_begins(&mut self) { self.release_hover_hold(); self.drop_scroll_holds(); self.dismiss_help(); }
+    pub(in crate::runtime) fn scroll_input_begins(&mut self) { self.release_hover_hold(); self.drop_scroll_holds(); self.dismiss_help();
+        if let Some(held) = self.pointer.press.held_mut() { held.wheeled = true; }
+    }
 
     /// The vertical viewport a delta `dy` at (x, y) scrolls now, and whether it continues the run
     /// (`WheelLock::vertical_run`) rather than starting one (`Self::wheel_target`). None ends the

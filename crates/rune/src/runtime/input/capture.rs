@@ -74,6 +74,8 @@ pub(crate) struct Held {
     pub(crate) hit: Hit,
     /// It travelled past the click slop: it isn't a click of a double press, nor a press on an element that drags.
     pub(crate) moved: bool,
+    /// The wheel turned while it held: the hand moves the page under it, as it would the pointer.
+    pub(crate) wheeled: bool,
     /// It's on a `drag_out` element and hasn't crossed this threshold (points) yet.
     pub(crate) drag_out: Option<f32>,
     /// The pointer left the window while it held; the leave lands on release.
@@ -103,6 +105,7 @@ impl std::fmt::Debug for Held {
             .field("down_at", &self.down_at)
             .field("hit", &self.hit)
             .field("moved", &self.moved)
+            .field("wheeled", &self.wheeled)
             .field("drag_out", &self.drag_out)
             .field("left", &self.left)
             .field("link", &self.link)
@@ -118,7 +121,7 @@ impl std::fmt::Debug for Held {
 impl Held {
     /// A press that just went down at `at`, inside its element and still.
     pub(crate) fn new(path: String, drag: Drag, button: PointerButton, at: (f32, f32), down_at: f64, second: bool, drag_out: Option<f32>) -> Self {
-        Self { path, drag, button, at, down_at, hit: Hit::down(second), moved: false, drag_out, left: false, link: None, pressed_on_down: false, touch: false, drag_handler: None, claim: Default::default(), activation: None }
+        Self { path, drag, button, at, down_at, hit: Hit::down(second), moved: false, wheeled: false, drag_out, left: false, link: None, pressed_on_down: false, touch: false, drag_handler: None, claim: Default::default(), activation: None }
     }
 
     pub(crate) fn inside(&self) -> bool { self.hit.inside() && !self.left }

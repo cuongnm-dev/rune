@@ -752,6 +752,20 @@ impl RuntimeCore {
         Some((selection.anchor, selection.focus, selection.far.as_ref().map(|f| f.path.clone())))
     }
 
+    /// Whether the text went away under a press the hand has not moved past the click slop: text
+    /// coming in above it, a scroll by the app or a sliding panel. What the pointer is over now was not
+    /// dragged to, so such a press stays the click it is.
+    fn pressed_text_moved(&self, group: Option<usize>, holder: virtual_selection::EndRef, origin: (usize, usize)) -> bool {
+        let Some(held) = self.pointer.press_held().filter(|h| !h.moved && !h.wheeled) else { return false };
+        let (x, y) = held.at;
+        let now = match (group, holder) {
+            (Some(g), _) => self.group_point(g, holder, x, y),
+            (None, virtual_selection::EndRef::Mounted(i)) => self.text_index_at(i, x, y).map(|at| (i, at)),
+            (None, virtual_selection::EndRef::Offscreen(..)) => None,
+        };
+        !now.is_some_and(|(i, at)| virtual_selection::EndRef::Mounted(i) == holder && (origin.0..=origin.1).contains(&at))
+    }
+
     /// The held press moved: extend the selection it started to the pointer, by its unit, into
     /// the other texts of its selection group. The press itself may belong to an ancestor (a
     /// clickable row), so this follows the selection's own text.
@@ -775,6 +789,7 @@ impl RuntimeCore {
             (None, EndRef::Mounted(hi)) => self.text_index_at(hi, x, y).map(|at| (hi, at)),
             (None, EndRef::Offscreen(..)) => None,
         }) else { return };
+        if armed.is_none() && self.pressed_text_moved(g, h, origin) { return; }
         let j_end = EndRef::Mounted(j);
         let at = self.unit_in(j, at, unit);
         let (anchor, focus) = if j_end == h {

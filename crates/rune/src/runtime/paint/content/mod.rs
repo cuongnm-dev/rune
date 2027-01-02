@@ -94,7 +94,8 @@ impl RuntimeCore {
         glyph_count: &mut usize,
     ) -> Option<usize> {
         let s = self.env.scale;
-        let link_fx = self.tree.nodes[i].text.is_some().then(|| self.link_fx(i));
+        let group = group_lit(&self.scene, &self.tree.nodes[i], b.group);
+        let link_fx = self.tree.nodes[i].text.is_some().then(|| self.link_fx(i, group));
         let node_id = self.tree.nodes[i].id;
         let text_color = self.tree.nodes[i].vis.icon.map(|(_, c)| c)
             .or_else(|| self.tree.nodes[i].text.as_ref().map(|sp| sp.color))
@@ -104,7 +105,6 @@ impl RuntimeCore {
             self.paint.paint_grid(node_id, self.tree.nodes[i].flow, s, g, b.r, b.r_exact, b.clip, b.fade, b.o, glyph_count, &mut self.text, &mut self.images, &mut self.instances);
         }
         self.fill_visible_by_line(i, b.r, b.exact_off, b.sc, b.cover, b.scale_motion, b.rest, b.moving_to_one, b.gliding, b.shown);
-        let group = group_lit(&self.scene, &self.tree.nodes[i], b.group);
         self.paint_box_shape_and_pixels(i, &b);
         if let (Some((ic, _)), Some(tc)) = (self.tree.nodes[i].vis.icon, text_color) {
             self.paint_leaf_icon(i, &b, ic, group, tc);

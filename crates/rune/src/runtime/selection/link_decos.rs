@@ -88,7 +88,7 @@ impl LinkFx {
                     let line_base = l.metrics().baseline;
                     let shifted = shifted_baselines.entry(line).or_insert_with(|| collect_shifted_baselines(&l, line_base));
                     let run_base = dominant_baseline(shifted, line_base, bx0, bx1);
-                    let y = (origin[1] + run_base + 2.0 * s).round();
+                    let y = (origin[1] + run_base + p.underline_offset.unwrap_or(2.0) * s).round();
                     let end = *line_ends.entry(line).or_insert_with(|| {
                         #[cfg(test)]
                         count_link_line_end_visits(&l);
@@ -96,6 +96,10 @@ impl LinkFx {
                     });
                     let (x0, x1) = crate::text::underline_edges_with_end(end, origin[0], bb.x0 as f32, bb.x1 as f32);
                     let w = x1 - x0;
+                    if p.dotted {
+                        out.extend(dots(x0, x1, y, s.round().max(1.0), c));
+                        continue;
+                    }
                     let found = match ul_index.as_ref() {
                         Some(index) => index.find(out, x0, y, w),
                         None => out.iter().position(|d| {
@@ -120,6 +124,13 @@ impl LinkFx {
             }
         }
     }
+}
+
+/// A dotted rule from `x0` to `x1` at `y`: squares of side `d` on whole pixels, `d` apart.
+pub(super) fn dots(x0: f32, x1: f32, y: f32, d: f32, color: Color) -> impl Iterator<Item = PaintedDeco> {
+    let left = x0.round();
+    let n = ((x1 - left + d) / (2.0 * d)).floor().max(0.0) as usize;
+    (0..n).map(move |k| PaintedDeco { deco: Deco { rect: [left + k as f32 * 2.0 * d, y, d, d], color, radius: 0.0 }, ring: None, corners: None, byte: 0 })
 }
 
 #[inline]

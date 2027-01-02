@@ -4,6 +4,7 @@ use rune::PointerPress;
 
 pub(super) type LinkWire = (Rc<dyn Fn(El) -> El>, Option<std::any::TypeId>);
 pub(super) type LinkLook = Rc<dyn Fn(&str) -> Option<(Span, LinkPaint)>>;
+pub(super) type LinkGroup = Rc<dyn Fn(&str) -> Option<LinkPaint>>;
 pub(super) type LinkRing = Rc<dyn Fn(&str) -> Option<(Color, f32)>>;
 pub(super) type LinkHelp = Rc<dyn Fn(&str) -> Option<String>>;
 pub(super) type LinkTargets = Rc<dyn Fn(&str) -> bool>;
@@ -127,6 +128,14 @@ impl Markdown {
     /// hovered. Applies with or without a handler.
     pub fn link_style(mut self, f: impl Fn(&str) -> Option<(Span, LinkPaint)> + 'static) -> Self {
         self.link_look = Some(Rc::new(f));
+        self
+    }
+    /// A look for some links by destination while the pointer is in the hover group around their
+    /// text but not on them ([`Link::group_hover`]): with [`Self::block_frame`] and
+    /// [`Self::table_row_frame`] making each block and row an [`El::hover_group`], a paragraph
+    /// underlines its links only once the pointer is in it. Links take it only with a handler.
+    pub fn link_group_style(mut self, f: impl Fn(&str) -> Option<LinkPaint> + 'static) -> Self {
+        self.link_group = Some(Rc::new(f));
         self
     }
     /// An inset border ring `(color, width_pt)` inside the rounded [`Span::bg`] of chosen links
@@ -315,7 +324,10 @@ impl Renderer<'_> {
             Some(c) => LinkPaint::new().underline(c.alpha(0.4)),
             None => hover(url),
         };
-        let e = inl.links.iter().fold(e, |e, (a, b, url)| e.link(Link::new(*a..*b, url.clone()).hover(hover_at(*a, *b, url)).help(help(url))));
+        let e = inl.links.iter().fold(e, |e, (a, b, url)| {
+            let near = self.link_group.as_ref().and_then(|f| f(url)).unwrap_or_default();
+            e.link(Link::new(*a..*b, url.clone()).hover(hover_at(*a, *b, url)).group_hover(near).help(help(url)))
+        });
         let e = if self.link_menu { e } else { e.link_menu(false) };
         let e = match &self.on_link { Some((f, _)) => f(e), None => e };
         let e = match &self.on_link_secondary { Some((f, _)) => f(e), None => e };

@@ -346,6 +346,8 @@ pub struct Markdown {
     on_link_hover: Option<LinkWire>,
     link_menu: bool,
     link_look: Option<LinkLook>,
+    /// See [`Markdown::link_group_style`].
+    link_group: Option<links::LinkGroup>,
     link_help: Option<LinkHelp>,
     on_task: Option<TaskWire>,
     tasks_read_only: bool,
@@ -394,7 +396,7 @@ thread_local! {
 
 impl Markdown {
     pub fn new(src: impl Into<String>) -> Markdown {
-        Markdown { src: src.into(), style: None, block_keys: Vec::new(), highlights: Vec::new(), dialect: Dialect::default(), reveal: -1.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: None, link_help: None, link_ring: None, link_targets: None, code_link: None, text_links: None,
+        Markdown { src: src.into(), style: None, block_keys: Vec::new(), highlights: Vec::new(), dialect: Dialect::default(), reveal: -1.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: None, link_group: None, link_help: None, link_ring: None, link_targets: None, code_link: None, text_links: None,
             on_task: None, tasks_read_only: false, selectable: false, copy_source: false, scroll_wide: false, wrap_code: false, wrap_anywhere: false, tentative: None, highlighter: Highlighter::builtin(),
             #[cfg(feature = "mermaid")]
             diagram_frame: None,
@@ -742,6 +744,7 @@ impl Markdown {
             && self.on_link_secondary.is_none()
             && self.on_link_hover.is_none()
             && self.link_look.is_none()
+            && self.link_group.is_none()
             && self.link_help.is_none()
             && self.link_ring.is_none()
             && self.link_targets.is_none()

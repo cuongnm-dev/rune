@@ -22,6 +22,8 @@ pub struct Link {
     #[doc(hidden)]
     pub hover: LinkPaint,
     #[doc(hidden)]
+    pub group: LinkPaint,
+    #[doc(hidden)]
     pub pressed: Option<LinkPaint>,
     #[doc(hidden)]
     pub focused: Option<LinkPaint>,
@@ -40,6 +42,7 @@ impl Link {
             role: "link",
             label: None,
             hover: LinkPaint::default(),
+            group: LinkPaint::default(),
             pressed: None,
             focused: None,
             help: None,
@@ -75,6 +78,14 @@ impl Link {
         self.hover = paint;
         self
     }
+    /// The look while the nearest hover group around its text (`El::hover_group`) is hovered and
+    /// the link itself isn't: a paragraph that shows which of its words can be pressed once the
+    /// pointer is in it. Its colours fade with the group's own hover. Its own hover, pressed and
+    /// focus looks take its place.
+    pub fn group_hover(mut self, paint: LinkPaint) -> Self {
+        self.group = paint;
+        self
+    }
     /// The look while it is held down; the hover look by default.
     pub fn pressed(mut self, paint: LinkPaint) -> Self {
         self.pressed = Some(paint);
@@ -108,6 +119,10 @@ pub struct LinkPaint {
     pub ring: Option<(Color, f32)>,
     #[doc(hidden)]
     pub underline: Option<Color>,
+    #[doc(hidden)]
+    pub underline_offset: Option<f32>,
+    #[doc(hidden)]
+    pub dotted: bool,
 }
 
 impl LinkPaint {
@@ -131,6 +146,28 @@ impl LinkPaint {
     }
     pub fn underline(mut self, c: Color) -> Self {
         self.underline = Some(c);
+        self
+    }
+    /// How far under the baseline [`Self::underline`] sits, in points (2 by default), as CSS
+    /// `text-underline-offset`. Set, the underline is drawn beside the resting span's own.
+    pub fn underline_offset(mut self, points: f32) -> Self {
+        self.underline_offset = points.is_finite().then_some(points);
+        self
+    }
+    /// Draws [`Self::underline`] as square dots as far apart as they are wide, as CSS
+    /// `text-decoration-style: dotted` one pixel thick.
+    pub fn dotted(mut self) -> Self {
+        self.dotted = true;
+        self
+    }
+    /// This look with its colours at `k` of their opacity (0 to 1): on its way in or out.
+    #[doc(hidden)]
+    pub fn faded(mut self, k: f32) -> Self {
+        let fade = |c: Color| c.alpha(c.a * k);
+        (self.bg, self.underline) = (self.bg.map(fade), self.underline.map(fade));
+        self.ring = self.ring.map(|(c, w)| (fade(c), w));
+        // Glyph ink can't be mixed here: it turns with the group's half.
+        self.color = self.color.filter(|_| k >= 0.5);
         self
     }
     #[doc(hidden)]

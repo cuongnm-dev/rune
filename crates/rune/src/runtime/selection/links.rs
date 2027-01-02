@@ -528,8 +528,8 @@ impl RuntimeCore {
         (hovered, pressed, focused)
     }
 
-    /// The paints node `i`'s links show this frame.
-    pub(in crate::runtime) fn link_fx(&self, i: usize) -> LinkFx {
+    /// The paints node `i`'s links show this frame, its hover group `group` lit (0 to 1).
+    pub(in crate::runtime) fn link_fx(&self, i: usize, group: f32) -> LinkFx {
         let Some(spec) = self.tree.nodes[i].text.as_ref().filter(|t| !t.cold.links.is_empty()) else { return LinkFx(Vec::new()) };
         let (hovered, pressed, focused) = self.link_states(i);
         let mut fx = Vec::new();
@@ -544,6 +544,8 @@ impl RuntimeCore {
                     let ink = spec.spans.iter().filter(|sp| sp.start <= l.start && sp.end > l.start).find_map(|sp| sp.color);
                     LinkPaint::new().underline(ink.unwrap_or(spec.color))
                 } else { p }
+            } else if group > 0.0 && !l.group.is_empty() {
+                l.group.faded(group)
             } else { continue };
             let (a, b) = drawn(&self.tree.nodes[i], l.start, l.end);
             let pad = spec.spans.iter().find(|sp| sp.start < l.end && sp.end > l.start && sp.bg.is_some()).map_or(2.0, |sp| sp.bg_pad);

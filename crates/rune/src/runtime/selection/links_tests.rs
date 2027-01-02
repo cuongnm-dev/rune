@@ -981,3 +981,32 @@ fn link_decorations_follow_shifted_superscript_baseline() {
     assert!((uls[0][1] - uls[1][1] - 4.0).abs() <= 1.0, "link underline y shift: {uls:?}");
     assert!((bgs[0][1] - bgs[1][1] - 4.0).abs() <= 1.0, "link bg y shift: {bgs:?}");
 }
+#[test]
+fn a_links_group_look_shows_while_its_group_is_lit_and_yields_to_its_own_hover() {
+    fn looks() -> [crate::text::LinkPaint; 2] {
+        let near = crate::text::LinkPaint::new().underline(Color::WHITE).underline_offset(4.0).dotted();
+        [near, crate::text::LinkPaint::new().underline(Color::BLACK)]
+    }
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let [near, own] = looks();
+        let words = text("aaaa 1234 bbbb").key("words").link(Link::new(5..9, "x").group_hover(near).hover(own)).on_link(|_: &mut (), _, _| {});
+        col().size(200.0, 40.0).hover_group().child(words)
+    }
+    let [near, own] = looks();
+    let mut rt = Runtime::new((), view, (200.0, 40.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    let i = rt.core().tree.nodes.iter().position(|n| n.text.as_ref().is_some_and(|t| !t.cold.links.is_empty())).expect("the words");
+    assert!(rt.core().link_fx(i, 0.0).is_empty());
+    let half = rt.core().link_fx(i, 0.5);
+    assert_eq!(half.0.iter().map(|fx| (fx.0, fx.1, fx.2)).collect::<Vec<_>>(), [(5, 9, near.underline(Color::WHITE.alpha(0.5)))]);
+    let (x, y) = rt.find("x").expect("the link");
+    rt.pointer_move(x, y);
+    rt.frame(1.0);
+    assert_eq!(rt.core().link_fx(i, 1.0).0[0].2, own);
+}
+
+#[test]
+fn a_dotted_underline_is_whole_pixel_squares_inside_its_words() {
+    let rects: Vec<_> = super::super::link_decos::dots(10.3, 19.0, 40.0, 2.0, Color::WHITE).map(|d| d.deco.rect).collect();
+    assert_eq!(rects, [[10.0, 40.0, 2.0, 2.0], [14.0, 40.0, 2.0, 2.0]]);
+}

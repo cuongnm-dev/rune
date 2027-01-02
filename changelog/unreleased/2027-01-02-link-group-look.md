@@ -1,0 +1,1 @@
+- **Links can show only once the pointer is near.** `Link::group_hover` gives a link a look while the hover group around its text is hovered, `Markdown::link_group_style` sets it by destination, and `LinkPaint` takes `underline_offset` and `dotted`.
